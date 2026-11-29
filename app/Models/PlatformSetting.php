@@ -45,6 +45,9 @@ class PlatformSetting extends Model
             'hero_secondary_cta_text' => 'Create Campaign',
             'announcement_text' => '',
             'announcement_enabled' => false,
+            'hero_slider_enabled' => true,
+            'hero_slider_autoplay' => true,
+            'hero_slider_interval' => 5,
 
             // Feature Flags
             'allow_guest_downloads' => true,

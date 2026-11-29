@@ -215,6 +215,13 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/settings', [AdminController::class, 'settings'])->name('admin.settings');
     Route::post('/settings', [AdminController::class, 'updateSettings'])->name('admin.settings.update');
 
+    // Hero Event Slides Management
+    Route::post('/hero-slides', [AdminController::class, 'storeHeroSlide'])->name('admin.hero-slides.store');
+    Route::post('/hero-slides/{id}', [AdminController::class, 'updateHeroSlide'])->name('admin.hero-slides.update');
+    Route::post('/hero-slides/{id}/toggle', [AdminController::class, 'toggleHeroSlide'])->name('admin.hero-slides.toggle');
+    Route::post('/hero-slides/reorder', [AdminController::class, 'reorderHeroSlides'])->name('admin.hero-slides.reorder');
+    Route::delete('/hero-slides/{id}', [AdminController::class, 'destroyHeroSlide'])->name('admin.hero-slides.destroy');
+
     Route::get('/analytics', [AdminController::class, 'analytics'])->name('admin.analytics');
 });
 

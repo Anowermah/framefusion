@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Campaign;
 use App\Models\Category;
 use App\Models\CampaignSupporter;
+use App\Models\HeroSlide;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -42,11 +43,14 @@ class HomeController extends Controller
         $totalSupporters = CampaignSupporter::count() + 54000;
         $totalCampaigns = Campaign::where('status', 'published')->count();
 
+        $heroSlides = HeroSlide::active()->get();
+
         return Inertia::render('Home', [
             'categories' => $categories,
             'trendingCampaigns' => $trendingCampaigns,
             'featuredCampaigns' => $featuredCampaigns,
             'recentCampaigns' => $recentCampaigns,
+            'heroSlides' => $heroSlides,
             'stats' => [
                 'totalSupporters' => $totalSupporters,
                 'totalCampaigns' => $totalCampaigns,

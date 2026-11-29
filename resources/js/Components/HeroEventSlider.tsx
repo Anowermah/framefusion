@@ -1,0 +1,401 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Link } from '@inertiajs/react';
+import { useLanguage } from '@/Context/LanguageContext';
+import { 
+    Sparkles, ArrowRight, Flame, ChevronLeft, ChevronRight, 
+    Star, Shield, Download, CheckCircle, RefreshCw 
+} from 'lucide-react';
+
+export interface HeroSlideData {
+    id: number;
+    title: string;
+    title_bn?: string;
+    subtitle?: string;
+    subtitle_bn?: string;
+    badge_text?: string;
+    badge_text_bn?: string;
+    image_url: string;
+    secondary_image_url?: string;
+    cta_text?: string;
+    cta_text_bn?: string;
+    cta_link?: string;
+    secondary_cta_text?: string;
+    secondary_cta_text_bn?: string;
+    secondary_cta_link?: string;
+    theme_gradient?: string;
+    order?: number;
+    is_active?: boolean;
+}
+
+interface HeroEventSliderProps {
+    slides: HeroSlideData[];
+    autoplay?: boolean;
+    interval?: number;
+    fallbackSettings?: Record<string, any>;
+}
+
+export default function HeroEventSlider({
+    slides = [],
+    autoplay = true,
+    interval = 5,
+    fallbackSettings = {},
+}: HeroEventSliderProps) {
+    const { language, t } = useLanguage();
+    const [current, setCurrent] = useState(0);
+    const [isPaused, setIsPaused] = useState(false);
+    const [touchStartX, setTouchStartX] = useState<number | null>(null);
+
+    const validSlides = slides.filter(s => s.is_active !== false);
+    const total = validSlides.length;
+
+    // Next / Prev slide handlers
+    const nextSlide = useCallback(() => {
+        if (total === 0) return;
+        setCurrent(prev => (prev + 1) % total);
+    }, [total]);
+
+    const prevSlide = useCallback(() => {
+        if (total === 0) return;
+        setCurrent(prev => (prev - 1 + total) % total);
+    }, [total]);
+
+    // Autoplay timer
+    useEffect(() => {
+        if (!autoplay || isPaused || total <= 1) return;
+
+        const timer = setInterval(() => {
+            nextSlide();
+        }, Math.max(3000, interval * 1000));
+
+        return () => clearInterval(timer);
+    }, [autoplay, isPaused, interval, total, nextSlide]);
+
+    // Touch swipe handlers for mobile
+    const handleTouchStart = (e: React.TouchEvent) => {
+        setTouchStartX(e.touches[0].clientX);
+    };
+
+    const handleTouchEnd = (e: React.TouchEvent) => {
+        if (touchStartX === null) return;
+        const touchEndX = e.changedTouches[0].clientX;
+        const diff = touchStartX - touchEndX;
+
+        if (Math.abs(diff) > 45) {
+            if (diff > 0) {
+                nextSlide();
+            } else {
+                prevSlide();
+            }
+        }
+        setTouchStartX(null);
+    };
+
+    // If no active slides exist, render graceful fallback
+    if (total === 0) {
+        return (
+            <section className="relative overflow-hidden pt-8 pb-16 lg:pt-16 lg:pb-24 bg-gradient-to-b from-brand-50/60 via-white to-[#F8F9FC]">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="text-center max-w-3xl mx-auto space-y-6">
+                        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-100/70 text-brand-700 text-xs font-bold border border-brand-200">
+                            <Sparkles className="w-3.5 h-3.5 text-brand-600 animate-pulse" />
+                            <span>{fallbackSettings?.hero_badge || t('trustedBy')}</span>
+                        </div>
+                        <h1 className="text-3xl sm:text-5xl font-black text-gray-900 tracking-tight leading-tight">
+                            {fallbackSettings?.hero_title || t('heroTitle')}
+                        </h1>
+                        <p className="text-sm sm:text-base text-gray-600 leading-relaxed">
+                            {fallbackSettings?.hero_subtitle || t('heroSubtitle')}
+                        </p>
+                        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                            <Link
+                                href="/explore"
+                                className="px-7 py-3 text-xs font-black text-white bg-gradient-to-r from-violet-600 to-indigo-600 rounded-full shadow-md"
+                            >
+                                {fallbackSettings?.hero_cta_text || t('exploreCampaigns')}
+                            </Link>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        );
+    }
+
+    const activeSlide = validSlides[current];
+
+    // Theme gradient mapping
+    const getThemeGlow = (theme?: string) => {
+        switch (theme) {
+            case 'emerald':
+                return 'from-emerald-500/15 via-red-500/10 to-teal-500/15';
+            case 'amber':
+                return 'from-amber-500/20 via-orange-500/15 to-yellow-500/10';
+            case 'crimson':
+                return 'from-rose-500/20 via-red-600/15 to-amber-500/10';
+            case 'ocean':
+                return 'from-blue-500/20 via-sky-500/15 to-indigo-500/10';
+            case 'sunset':
+                return 'from-orange-500/20 via-pink-500/15 to-purple-500/10';
+            default: // violet
+                return 'from-violet-500/20 via-indigo-500/15 to-purple-500/10';
+        }
+    };
+
+    const getThemePill = (theme?: string) => {
+        switch (theme) {
+            case 'emerald':
+                return 'bg-emerald-50 text-emerald-800 border-emerald-200/80';
+            case 'amber':
+                return 'bg-amber-50 text-amber-800 border-amber-200/80';
+            case 'crimson':
+                return 'bg-rose-50 text-rose-800 border-rose-200/80';
+            case 'ocean':
+                return 'bg-blue-50 text-blue-800 border-blue-200/80';
+            case 'sunset':
+                return 'bg-orange-50 text-orange-800 border-orange-200/80';
+            default:
+                return 'bg-violet-50 text-violet-800 border-violet-200/80';
+        }
+    };
+
+    const getThemeButton = (theme?: string) => {
+        switch (theme) {
+            case 'emerald':
+                return 'from-emerald-600 via-teal-600 to-green-600 shadow-emerald-500/25';
+            case 'amber':
+                return 'from-amber-600 via-orange-500 to-yellow-600 shadow-amber-500/25';
+            case 'crimson':
+                return 'from-rose-600 via-red-600 to-amber-600 shadow-rose-500/25';
+            case 'ocean':
+                return 'from-blue-600 via-indigo-600 to-sky-600 shadow-blue-500/25';
+            case 'sunset':
+                return 'from-orange-500 via-pink-600 to-purple-600 shadow-pink-500/25';
+            default:
+                return 'from-violet-600 via-indigo-600 to-purple-600 shadow-violet-500/25';
+        }
+    };
+
+    const titleText = (language === 'bn' && activeSlide.title_bn) ? activeSlide.title_bn : activeSlide.title;
+    const subtitleText = (language === 'bn' && activeSlide.subtitle_bn) 
+        ? activeSlide.subtitle_bn 
+        : (activeSlide.subtitle || fallbackSettings?.hero_subtitle || t('heroSubtitle'));
+    const badgeText = (language === 'bn' && activeSlide.badge_text_bn) 
+        ? activeSlide.badge_text_bn 
+        : (activeSlide.badge_text || fallbackSettings?.hero_badge || t('trustedBy'));
+    const ctaText = (language === 'bn' && activeSlide.cta_text_bn) 
+        ? activeSlide.cta_text_bn 
+        : (activeSlide.cta_text || fallbackSettings?.hero_cta_text || t('exploreCampaigns'));
+    const secondaryCtaText = (language === 'bn' && activeSlide.secondary_cta_text_bn) 
+        ? activeSlide.secondary_cta_text_bn 
+        : (activeSlide.secondary_cta_text || fallbackSettings?.hero_secondary_cta_text || t('startCampaign'));
+
+    const ctaLink = activeSlide.cta_link || '/explore';
+    const secondaryCtaLink = activeSlide.secondary_cta_link || '/campaigns/create';
+
+    return (
+        <section 
+            onMouseEnter={() => setIsPaused(true)}
+            onMouseLeave={() => setIsPaused(false)}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+            className="relative overflow-hidden pt-6 pb-12 sm:pt-10 sm:pb-16 lg:pt-14 lg:pb-20 bg-gradient-to-b from-brand-50/40 via-white to-[#F8F9FC] transition-colors duration-700"
+        >
+            {/* Dynamic decorative backdrop glow */}
+            <div 
+                className={`absolute top-6 left-1/2 -translate-x-1/2 w-[700px] sm:w-[900px] h-[350px] sm:h-[450px] bg-gradient-to-tr ${getThemeGlow(activeSlide.theme_gradient)} blur-3xl -z-10 rounded-full transition-all duration-700 pointer-events-none`} 
+            />
+
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
+                {/* Carousel Card & Slide Content */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center min-h-[420px] sm:min-h-[460px]">
+                    
+                    {/* Left Column: Text, Badges, and Action Buttons */}
+                    <div className="lg:col-span-7 space-y-5 sm:space-y-6 text-center lg:text-left transition-all duration-500 animate-in fade-in">
+                        {/* Event Badge */}
+                        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-black border shadow-2xs transition-all animate-pulse duration-1000">
+                            <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full ${getThemePill(activeSlide.theme_gradient)}`}>
+                                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                                <span>{badgeText}</span>
+                            </span>
+                        </div>
+
+                        {/* Slide Title */}
+                        <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black text-slate-900 tracking-tight leading-tight sm:leading-[1.15]">
+                            {titleText}
+                        </h1>
+
+                        {/* Slide Subtitle */}
+                        <p className="text-xs sm:text-base text-slate-600 max-w-xl mx-auto lg:mx-0 leading-relaxed font-normal">
+                            {subtitleText}
+                        </p>
+
+                        {/* Call-to-Action Buttons */}
+                        <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-2.5 sm:gap-3.5 pt-1 sm:pt-2 w-full max-w-md mx-auto lg:mx-0">
+                            <Link
+                                href={ctaLink}
+                                className={`w-full sm:w-auto px-6 sm:px-8 py-3 sm:py-3.5 text-xs sm:text-sm font-black text-white bg-gradient-to-r ${getThemeButton(activeSlide.theme_gradient)} hover:brightness-110 rounded-full shadow-lg active:scale-95 transition-all text-center flex items-center justify-center gap-2`}
+                            >
+                                <span>{ctaText}</span>
+                                <ArrowRight className="w-4 h-4" />
+                            </Link>
+
+                            <Link
+                                href={secondaryCtaLink}
+                                className="w-full sm:w-auto px-6 sm:px-7 py-3 sm:py-3.5 text-xs sm:text-sm font-bold text-slate-800 bg-white hover:bg-slate-50 border border-slate-200/90 rounded-full shadow-xs active:scale-95 transition-all text-center"
+                            >
+                                {secondaryCtaText}
+                            </Link>
+                        </div>
+
+                        {/* Mobile Visual Frame Preview with Touch Hint */}
+                        <div className="block sm:hidden my-3 max-w-[260px] mx-auto aspect-square rounded-3xl bg-white p-3 shadow-2xl border border-slate-100 relative group">
+                            <Link href={ctaLink} className="block w-full h-full">
+                                <div
+                                    className="w-full h-full rounded-2xl overflow-hidden relative flex items-center justify-center"
+                                    style={{
+                                        backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)',
+                                        backgroundSize: '12px 12px',
+                                        backgroundColor: '#f8fafc',
+                                    }}
+                                >
+                                    <img
+                                        src={activeSlide.image_url}
+                                        alt={titleText}
+                                        className="w-full h-full object-contain filter drop-shadow-md group-hover:scale-105 transition-transform duration-300"
+                                        onError={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
+                                    />
+                                </div>
+                            </Link>
+                            <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur-md px-3 py-1 rounded-full shadow-md border border-slate-100 text-[10px] font-black text-emerald-600 flex items-center gap-1.5 whitespace-nowrap">
+                                <Flame className="w-3.5 h-3.5 fill-emerald-500" />
+                                <span>{language === 'bn' ? 'ফ্রেমটি পেতে ট্যাপ করুন' : 'Tap to Frame Photo'}</span>
+                            </div>
+                        </div>
+
+                        {/* Minimalist Trust Features */}
+                        <div className="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-2.5 text-xs font-semibold text-slate-500">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200/60 shadow-2xs">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                {language === 'bn' ? '১-ক্লিকে ইনস্ট্যান্ট' : '1-Click Instant'}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200/60 shadow-2xs">
+                                <span className="w-1.5 h-1.5 rounded-full bg-violet-500" />
+                                {language === 'bn' ? 'আল্ট্রা এইচডি পিএনজি' : 'Ultra HD PNG'}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200/60 shadow-2xs">
+                                <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                                {language === 'bn' ? '১০০% ফ্রি' : '100% Free'}
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* Right Column: 3D Floating Frames Showcase */}
+                    <div className="hidden sm:flex lg:col-span-5 relative items-center justify-center overflow-hidden py-4 max-w-full">
+                        <div className="relative w-full max-w-[420px] aspect-square">
+                            {/* Main Frame Showcase (Clickable) */}
+                            <Link
+                                href={ctaLink}
+                                className="absolute top-0 right-4 w-56 sm:w-64 aspect-square rounded-3xl bg-white p-3.5 shadow-2xl border border-slate-100 rotate-6 hover:rotate-0 hover:scale-105 transition-all duration-300 z-20 block group cursor-pointer"
+                            >
+                                <div
+                                    className="w-full h-full rounded-2xl overflow-hidden relative flex items-center justify-center"
+                                    style={{
+                                        backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)',
+                                        backgroundSize: '12px 12px',
+                                        backgroundColor: '#f8fafc',
+                                    }}
+                                >
+                                    <img
+                                        src={activeSlide.image_url}
+                                        alt={titleText}
+                                        className="w-full h-full object-contain filter drop-shadow-md group-hover:scale-105 transition-transform duration-300"
+                                        onError={(e) => { (e.currentTarget as any).src = '/apple-touch-icon.png'; }}
+                                    />
+                                </div>
+                                <div className="absolute -bottom-3 -left-3 bg-white px-3.5 py-1.5 rounded-full shadow-lg border border-slate-100 text-[11px] font-black text-emerald-600 flex items-center gap-1.5">
+                                    <Flame className="w-3.5 h-3.5 fill-emerald-500" />
+                                    <span>{language === 'bn' ? 'ইভেন্ট ফ্রেম' : 'Featured Frame'}</span>
+                                </div>
+                            </Link>
+
+                            {/* Secondary Frame Showcase (Offset collage effect) */}
+                            {activeSlide.secondary_image_url && (
+                                <Link
+                                    href={ctaLink}
+                                    className="absolute bottom-2 left-4 w-52 sm:w-60 aspect-square rounded-3xl bg-white p-3 shadow-xl border border-slate-100 -rotate-6 hover:rotate-0 hover:scale-105 transition-all duration-300 z-10 block group"
+                                >
+                                    <div
+                                        className="w-full h-full rounded-2xl overflow-hidden relative flex items-center justify-center"
+                                        style={{
+                                            backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)',
+                                            backgroundSize: '12px 12px',
+                                            backgroundColor: '#f8fafc',
+                                        }}
+                                    >
+                                        <img
+                                            src={activeSlide.secondary_image_url}
+                                            alt={titleText}
+                                            className="w-full h-full object-contain filter drop-shadow-md group-hover:scale-105 transition-transform duration-300"
+                                            onError={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
+                                        />
+                                    </div>
+                                    <div className="absolute -top-3 -right-3 bg-white px-3 py-1.5 rounded-full shadow-md border border-slate-100 text-[11px] font-bold text-violet-600 flex items-center gap-1">
+                                        <Star className="w-3.5 h-3.5 fill-violet-500" />
+                                        <span>{language === 'bn' ? 'ট্রেন্ডিং' : 'Trending'}</span>
+                                    </div>
+                                </Link>
+                            )}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Slider Controls: Arrows & Navigation Indicators */}
+                {total > 1 && (
+                    <div className="mt-6 sm:mt-8 pt-4 border-t border-slate-200/60 flex items-center justify-between">
+                        {/* Slide Dots */}
+                        <div className="flex items-center gap-2">
+                            {validSlides.map((s, idx) => (
+                                <button
+                                    key={s.id}
+                                    type="button"
+                                    onClick={() => setCurrent(idx)}
+                                    className={`transition-all duration-300 ${
+                                        idx === current
+                                            ? 'w-7 sm:w-9 h-2.5 rounded-full bg-violet-600 shadow-xs'
+                                            : 'w-2.5 h-2.5 rounded-full bg-slate-300 hover:bg-slate-400'
+                                    }`}
+                                    title={`Slide ${idx + 1}`}
+                                />
+                            ))}
+                        </div>
+
+                        {/* Number counter & Left/Right Arrows */}
+                        <div className="flex items-center gap-3">
+                            <span className="text-xs font-black text-slate-500 tracking-wider">
+                                0{current + 1} <span className="text-slate-300">/</span> 0{total}
+                            </span>
+
+                            <div className="flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    onClick={prevSlide}
+                                    className="w-8 h-8 rounded-full bg-white hover:bg-violet-50 border border-slate-200 hover:border-violet-300 text-slate-700 hover:text-violet-700 flex items-center justify-center shadow-xs transition-all active:scale-95"
+                                    title="Previous Slide"
+                                >
+                                    <ChevronLeft className="w-4 h-4" />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={nextSlide}
+                                    className="w-8 h-8 rounded-full bg-white hover:bg-violet-50 border border-slate-200 hover:border-violet-300 text-slate-700 hover:text-violet-700 flex items-center justify-center shadow-xs transition-all active:scale-95"
+                                    title="Next Slide"
+                                >
+                                    <ChevronRight className="w-4 h-4" />
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </div>
+        </section>
+    );
+}

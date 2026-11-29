@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Campaign;
 use App\Models\Category;
 use App\Models\GeneratedPhoto;
+use App\Models\HeroSlide;
 use App\Models\PlatformSetting;
 use App\Models\Report;
 use App\Models\User;
@@ -366,6 +367,12 @@ class AdminController extends Controller implements HasMiddleware
     {
         return Inertia::render('Admin/Settings', [
             'settings' => PlatformSetting::allKeyMap(),
+            'heroSlides' => HeroSlide::orderBy('order')->orderBy('id')->get(),
+            'publishedCampaigns' => Campaign::where('status', 'published')
+                ->select('id', 'title', 'title_bn', 'slug', 'frame_url', 'thumbnail_url')
+                ->latest()
+                ->take(50)
+                ->get(),
         ]);
     }
 
@@ -379,6 +386,219 @@ class AdminController extends Controller implements HasMiddleware
         }
 
         return back()->with('success', 'Website settings saved and updated in database successfully.');
+    }
+
+    /**
+     * Store a new Hero Slide
+     */
+    public function storeHeroSlide(Request $request)
+    {
+        $request->validate([
+            'title' => 'required|string|max:255',
+            'title_bn' => 'nullable|string|max:255',
+            'subtitle' => 'nullable|string',
+            'subtitle_bn' => 'nullable|string',
+            'badge_text' => 'nullable|string|max:100',
+            'badge_text_bn' => 'nullable|string|max:100',
+            'image_file' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:10240',
+            'image_url' => 'nullable|string|max:500',
+            'secondary_image_file' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:10240',
+            'secondary_image_url' => 'nullable|string|max:500',
+            'cta_text' => 'nullable|string|max:100',
+            'cta_text_bn' => 'nullable|string|max:100',
+            'cta_link' => 'nullable|string|max:255',
+            'secondary_cta_text' => 'nullable|string|max:100',
+            'secondary_cta_text_bn' => 'nullable|string|max:100',
+            'secondary_cta_link' => 'nullable|string|max:255',
+            'theme_gradient' => 'nullable|string|max:50',
+            'order' => 'nullable|integer',
+            'is_active' => 'nullable|boolean',
+            'start_date' => 'nullable|date',
+            'end_date' => 'nullable|date',
+        ]);
+
+        $imageUrl = $request->input('image_url') ?: '/storage/frames/bangladesh-independence.png';
+        if ($request->hasFile('image_file')) {
+            $file = $request->file('image_file');
+            $fileName = time() . '_slide_' . \Illuminate\Support\Str::slug($request->title) . '.' . $file->getClientOriginalExtension();
+            $file->storeAs('hero_slides', $fileName, 'public');
+
+            $storedPath = storage_path('app/public/hero_slides/' . $fileName);
+            $publicDir = public_path('storage/hero_slides');
+            if (!file_exists($publicDir)) {
+                @mkdir($publicDir, 0755, true);
+            }
+            if (file_exists($storedPath)) {
+                @copy($storedPath, $publicDir . '/' . $fileName);
+            }
+            $imageUrl = '/storage/hero_slides/' . $fileName;
+        }
+
+        $secImageUrl = $request->input('secondary_image_url');
+        if ($request->hasFile('secondary_image_file')) {
+            $file = $request->file('secondary_image_file');
+            $fileName = time() . '_sec_slide_' . \Illuminate\Support\Str::slug($request->title) . '.' . $file->getClientOriginalExtension();
+            $file->storeAs('hero_slides', $fileName, 'public');
+
+            $storedPath = storage_path('app/public/hero_slides/' . $fileName);
+            $publicDir = public_path('storage/hero_slides');
+            if (!file_exists($publicDir)) {
+                @mkdir($publicDir, 0755, true);
+            }
+            if (file_exists($storedPath)) {
+                @copy($storedPath, $publicDir . '/' . $fileName);
+            }
+            $secImageUrl = '/storage/hero_slides/' . $fileName;
+        }
+
+        $maxOrder = HeroSlide::max('order') ?? 0;
+
+        HeroSlide::create([
+            'title' => $request->title,
+            'title_bn' => $request->title_bn,
+            'subtitle' => $request->subtitle,
+            'subtitle_bn' => $request->subtitle_bn,
+            'badge_text' => $request->badge_text,
+            'badge_text_bn' => $request->badge_text_bn,
+            'image_url' => $imageUrl,
+            'secondary_image_url' => $secImageUrl,
+            'cta_text' => $request->cta_text ?: 'Explore Frames',
+            'cta_text_bn' => $request->cta_text_bn ?: 'ফ্রেম দেখুন',
+            'cta_link' => $request->cta_link ?: '/explore',
+            'secondary_cta_text' => $request->secondary_cta_text ?: 'Create Campaign',
+            'secondary_cta_text_bn' => $request->secondary_cta_text_bn ?: 'ক্যাম্পেইন শুরু করুন',
+            'secondary_cta_link' => $request->secondary_cta_link ?: '/campaigns/create',
+            'theme_gradient' => $request->theme_gradient ?: 'violet',
+            'order' => $request->filled('order') ? (int) $request->order : ($maxOrder + 1),
+            'is_active' => $request->boolean('is_active', true),
+            'start_date' => $request->start_date,
+            'end_date' => $request->end_date,
+        ]);
+
+        return back()->with('success', 'ইভেন্ট স্লাইড সফলভাবে তৈরি করা হয়েছে।');
+    }
+
+    /**
+     * Update an existing Hero Slide
+     */
+    public function updateHeroSlide(Request $request, int $id)
+    {
+        $slide = HeroSlide::findOrFail($id);
+
+        $request->validate([
+            'title' => 'required|string|max:255',
+            'title_bn' => 'nullable|string|max:255',
+            'subtitle' => 'nullable|string',
+            'subtitle_bn' => 'nullable|string',
+            'badge_text' => 'nullable|string|max:100',
+            'badge_text_bn' => 'nullable|string|max:100',
+            'image_file' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:10240',
+            'image_url' => 'nullable|string|max:500',
+            'secondary_image_file' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:10240',
+            'secondary_image_url' => 'nullable|string|max:500',
+            'cta_text' => 'nullable|string|max:100',
+            'cta_text_bn' => 'nullable|string|max:100',
+            'cta_link' => 'nullable|string|max:255',
+            'secondary_cta_text' => 'nullable|string|max:100',
+            'secondary_cta_text_bn' => 'nullable|string|max:100',
+            'secondary_cta_link' => 'nullable|string|max:255',
+            'theme_gradient' => 'nullable|string|max:50',
+            'order' => 'nullable|integer',
+            'is_active' => 'nullable|boolean',
+            'start_date' => 'nullable|date',
+            'end_date' => 'nullable|date',
+        ]);
+
+        $data = $request->only([
+            'title', 'title_bn', 'subtitle', 'subtitle_bn',
+            'badge_text', 'badge_text_bn', 'cta_text', 'cta_text_bn',
+            'cta_link', 'secondary_cta_text', 'secondary_cta_text_bn',
+            'secondary_cta_link', 'theme_gradient', 'order', 'start_date', 'end_date'
+        ]);
+
+        if ($request->has('is_active')) {
+            $data['is_active'] = $request->boolean('is_active');
+        }
+
+        if ($request->filled('image_url')) {
+            $data['image_url'] = $request->image_url;
+        }
+
+        if ($request->hasFile('image_file')) {
+            $file = $request->file('image_file');
+            $fileName = time() . '_slide_' . \Illuminate\Support\Str::slug($request->title) . '.' . $file->getClientOriginalExtension();
+            $file->storeAs('hero_slides', $fileName, 'public');
+
+            $storedPath = storage_path('app/public/hero_slides/' . $fileName);
+            $publicDir = public_path('storage/hero_slides');
+            if (!file_exists($publicDir)) {
+                @mkdir($publicDir, 0755, true);
+            }
+            if (file_exists($storedPath)) {
+                @copy($storedPath, $publicDir . '/' . $fileName);
+            }
+            $data['image_url'] = '/storage/hero_slides/' . $fileName;
+        }
+
+        if ($request->filled('secondary_image_url')) {
+            $data['secondary_image_url'] = $request->secondary_image_url;
+        }
+
+        if ($request->hasFile('secondary_image_file')) {
+            $file = $request->file('secondary_image_file');
+            $fileName = time() . '_sec_slide_' . \Illuminate\Support\Str::slug($request->title) . '.' . $file->getClientOriginalExtension();
+            $file->storeAs('hero_slides', $fileName, 'public');
+
+            $storedPath = storage_path('app/public/hero_slides/' . $fileName);
+            $publicDir = public_path('storage/hero_slides');
+            if (!file_exists($publicDir)) {
+                @mkdir($publicDir, 0755, true);
+            }
+            if (file_exists($storedPath)) {
+                @copy($storedPath, $publicDir . '/' . $fileName);
+            }
+            $data['secondary_image_url'] = '/storage/hero_slides/' . $fileName;
+        }
+
+        $slide->update($data);
+
+        return back()->with('success', 'ইভেন্ট স্লাইড সফলভাবে আপডেট করা হয়েছে।');
+    }
+
+    /**
+     * Toggle slide active state
+     */
+    public function toggleHeroSlide(int $id)
+    {
+        $slide = HeroSlide::findOrFail($id);
+        $slide->is_active = !$slide->is_active;
+        $slide->save();
+
+        return back()->with('success', 'স্লাইড স্ট্যাটাস সফলভাবে পরিবর্তন হয়েছে।');
+    }
+
+    /**
+     * Reorder slides
+     */
+    public function reorderHeroSlides(Request $request)
+    {
+        $orders = $request->input('orders', []);
+        foreach ($orders as $id => $order) {
+            HeroSlide::where('id', $id)->update(['order' => (int) $order]);
+        }
+
+        return back()->with('success', 'স্লাইডের ক্রম সফলভাবে সংরক্ষিত হয়েছে।');
+    }
+
+    /**
+     * Delete a slide
+     */
+    public function destroyHeroSlide(int $id)
+    {
+        $slide = HeroSlide::findOrFail($id);
+        $slide->delete();
+
+        return back()->with('success', 'স্লাইড মুছে ফেলা হয়েছে।');
     }
 
     /**

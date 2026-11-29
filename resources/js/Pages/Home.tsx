@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import CampaignCard, { CampaignData } from '@/Components/CampaignCard';
+import HeroEventSlider, { HeroSlideData } from '@/Components/HeroEventSlider';
 import { useLanguage } from '@/Context/LanguageContext';
 import {
     Search, Sparkles, Flame, Star, ArrowRight,
@@ -24,6 +25,7 @@ interface HomeProps {
     trendingCampaigns: CampaignData[];
     featuredCampaigns: CampaignData[];
     recentCampaigns: CampaignData[];
+    heroSlides?: HeroSlideData[];
     stats: {
         totalSupporters: number;
         totalCampaigns: number;
@@ -35,6 +37,7 @@ export default function Home({
     trendingCampaigns = [],
     featuredCampaigns = [],
     recentCampaigns = [],
+    heroSlides = [],
     stats,
 }: HomeProps) {
     const { platform_settings } = usePage().props as any;
@@ -92,8 +95,16 @@ export default function Home({
         <MainLayout>
             <Head title="Visual Campaign Platform" />
 
-            {/* HERO SECTION */}
-            <section className="relative overflow-hidden pt-8 pb-16 lg:pt-16 lg:pb-24 bg-gradient-to-b from-brand-50/60 via-white to-[#F8F9FC]">
+            {/* HERO SECTION / DYNAMIC EVENT CAROUSEL */}
+            {platform_settings?.hero_slider_enabled !== false && heroSlides && heroSlides.length > 0 ? (
+                <HeroEventSlider
+                    slides={heroSlides}
+                    autoplay={platform_settings?.hero_slider_autoplay !== false}
+                    interval={platform_settings?.hero_slider_interval || 5}
+                    fallbackSettings={platform_settings}
+                />
+            ) : (
+                <section className="relative overflow-hidden pt-8 pb-16 lg:pt-16 lg:pb-24 bg-gradient-to-b from-brand-50/60 via-white to-[#F8F9FC]">
                 {/* Decorative background glows */}
                 <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[800px] h-[350px] bg-gradient-to-tr from-brand-500/10 via-purple-500/10 to-accent/10 blur-3xl -z-10 rounded-full" />
 
@@ -220,6 +231,7 @@ export default function Home({
                     </div>
                 </div>
             </section>
+            )}
 
             {/* SEARCH & DISCOVERY BAR */}
             <section className="max-w-4xl mx-auto px-4 -mt-6 sm:-mt-8 relative z-30">

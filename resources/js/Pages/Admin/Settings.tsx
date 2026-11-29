@@ -4,10 +4,21 @@ import MainLayout from '@/Layouts/MainLayout';
 import AdminNav from '@/Components/AdminNav';
 import { 
     Save, Check, Globe, Layout, Share2, 
-    Sliders, Search, FileText, Sparkles, CheckCircle2 
+    Sliders, Search, FileText, Sparkles, CheckCircle2,
+    Plus, Trash2, Edit2, Image as ImageIcon, ExternalLink,
+    Eye, EyeOff, ArrowUp, ArrowDown, Upload, X, Calendar,
+    Flame, Palette, RefreshCw
 } from 'lucide-react';
 
-export default function AdminSettings({ settings }: { settings: Record<string, any> }) {
+export default function AdminSettings({ 
+    settings, 
+    heroSlides = [], 
+    publishedCampaigns = [] 
+}: { 
+    settings: Record<string, any>; 
+    heroSlides?: any[]; 
+    publishedCampaigns?: any[]; 
+}) {
     const [formData, setFormData] = useState<Record<string, any>>({
         // Branding & General
         site_name: settings.site_name || 'FrameFusion',
@@ -18,6 +29,9 @@ export default function AdminSettings({ settings }: { settings: Record<string, a
         footer_text: settings.footer_text || 'FrameFusion. All rights reserved. High-Performance Campaign & Twibbon Platform.',
 
         // Hero & Homepage Banner
+        hero_slider_enabled: settings.hero_slider_enabled !== false,
+        hero_slider_autoplay: settings.hero_slider_autoplay !== false,
+        hero_slider_interval: settings.hero_slider_interval || 5,
         hero_badge: settings.hero_badge || '✨ The #1 Campaign Frame Platform',
         hero_title: settings.hero_title || 'Create Stunning Campaign Frames in Seconds',
         hero_subtitle: settings.hero_subtitle || 'Support campaigns, celebrate occasions, and personalize custom photo frames effortlessly.',
@@ -106,13 +120,166 @@ export default function AdminSettings({ settings }: { settings: Record<string, a
 
     const tabs = [
         { id: 'branding', label: 'Branding & Identity', icon: Globe },
-        { id: 'hero', label: 'Hero & Announcement', icon: Layout },
+        { id: 'hero', label: 'Hero & Event Slider', icon: Layout },
         { id: 'contact', label: 'Contact & Socials', icon: Share2 },
         { id: 'features', label: 'Platform Controls', icon: Sliders },
         { id: 'ai', label: 'AI Studio & Chatbot', icon: Sparkles },
         { id: 'seo', label: 'SEO & Analytics', icon: Search },
         { id: 'pages', label: 'Static Pages Content', icon: FileText },
     ];
+
+    // Hero Slide Modal & Form State
+    const [slideModalOpen, setSlideModalOpen] = useState(false);
+    const [editingSlide, setEditingSlide] = useState<any | null>(null);
+    const [slideSaving, setSlideSaving] = useState(false);
+    const [slideForm, setSlideForm] = useState({
+        title: '',
+        title_bn: '',
+        subtitle: '',
+        subtitle_bn: '',
+        badge_text: '',
+        badge_text_bn: '',
+        image_url: '',
+        secondary_image_url: '',
+        cta_text: 'Explore Frames',
+        cta_text_bn: 'ফ্রেম দেখুন',
+        cta_link: '/explore',
+        secondary_cta_text: 'Create Campaign',
+        secondary_cta_text_bn: 'ক্যাম্পেইন শুরু করুন',
+        secondary_cta_link: '/campaigns/create',
+        theme_gradient: 'emerald',
+        order: 0,
+        is_active: true,
+        start_date: '',
+        end_date: '',
+    });
+    const [slideImageFile, setSlideImageFile] = useState<File | null>(null);
+    const [slideImagePreview, setSlideImagePreview] = useState<string>('');
+    const [slideSecImageFile, setSlideSecImageFile] = useState<File | null>(null);
+    const [slideSecImagePreview, setSlideSecImagePreview] = useState<string>('');
+
+    const openCreateSlideModal = () => {
+        setEditingSlide(null);
+        setSlideForm({
+            title: '',
+            title_bn: '',
+            subtitle: '',
+            subtitle_bn: '',
+            badge_text: '🔥 ইভেন্ট স্পেশাল',
+            badge_text_bn: '🔥 ইভেন্ট স্পেশাল',
+            image_url: '/storage/frames/bangladesh-independence.png',
+            secondary_image_url: '',
+            cta_text: 'Explore Frames',
+            cta_text_bn: 'ফ্রেম দেখুন',
+            cta_link: '/explore',
+            secondary_cta_text: 'Create Campaign',
+            secondary_cta_text_bn: 'ক্যাম্পেইন শুরু করুন',
+            secondary_cta_link: '/campaigns/create',
+            theme_gradient: 'emerald',
+            order: (heroSlides?.length || 0) + 1,
+            is_active: true,
+            start_date: '',
+            end_date: '',
+        });
+        setSlideImageFile(null);
+        setSlideImagePreview('');
+        setSlideSecImageFile(null);
+        setSlideSecImagePreview('');
+        setSlideModalOpen(true);
+    };
+
+    const openEditSlideModal = (slide: any) => {
+        setEditingSlide(slide);
+        setSlideForm({
+            title: slide.title || '',
+            title_bn: slide.title_bn || '',
+            subtitle: slide.subtitle || '',
+            subtitle_bn: slide.subtitle_bn || '',
+            badge_text: slide.badge_text || '',
+            badge_text_bn: slide.badge_text_bn || '',
+            image_url: slide.image_url || '',
+            secondary_image_url: slide.secondary_image_url || '',
+            cta_text: slide.cta_text || 'Explore Frames',
+            cta_text_bn: slide.cta_text_bn || 'ফ্রেম দেখুন',
+            cta_link: slide.cta_link || '/explore',
+            secondary_cta_text: slide.secondary_cta_text || 'Create Campaign',
+            secondary_cta_text_bn: slide.secondary_cta_text_bn || 'ক্যাম্পেইন শুরু করুন',
+            secondary_cta_link: slide.secondary_cta_link || '/campaigns/create',
+            theme_gradient: slide.theme_gradient || 'emerald',
+            order: slide.order ?? 0,
+            is_active: slide.is_active !== false,
+            start_date: slide.start_date ? slide.start_date.substring(0, 10) : '',
+            end_date: slide.end_date ? slide.end_date.substring(0, 10) : '',
+        });
+        setSlideImageFile(null);
+        setSlideImagePreview(slide.image_url || '');
+        setSlideSecImageFile(null);
+        setSlideSecImagePreview(slide.secondary_image_url || '');
+        setSlideModalOpen(true);
+    };
+
+    const handleQuickImportCampaign = (campaignId: string) => {
+        const camp = publishedCampaigns.find(c => String(c.id) === String(campaignId));
+        if (camp) {
+            setSlideForm(prev => ({
+                ...prev,
+                title: camp.title || prev.title,
+                title_bn: camp.title_bn || prev.title_bn,
+                image_url: camp.frame_url || camp.thumbnail_url || prev.image_url,
+                cta_link: `/campaigns/${camp.slug}`,
+                badge_text: '🔥 Trending Campaign',
+                badge_text_bn: '🔥 ট্রেন্ডিং ক্যাম্পেইন',
+            }));
+            setSlideImagePreview(camp.frame_url || camp.thumbnail_url || '');
+        }
+    };
+
+    const handleSaveSlide = (e: React.FormEvent) => {
+        e.preventDefault();
+        setSlideSaving(true);
+        const data = new FormData();
+        Object.entries(slideForm).forEach(([k, v]) => {
+            if (v !== null && v !== undefined) data.append(k, String(v));
+        });
+        if (slideImageFile) data.append('image_file', slideImageFile);
+        if (slideSecImageFile) data.append('secondary_image_file', slideSecImageFile);
+
+        const url = editingSlide ? `/admin/hero-slides/${editingSlide.id}` : '/admin/hero-slides';
+        router.post(url, data as any, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setSlideSaving(false);
+                setSlideModalOpen(false);
+            },
+            onError: () => setSlideSaving(false),
+        });
+    };
+
+    const handleToggleSlide = (id: number) => {
+        router.post(`/admin/hero-slides/${id}/toggle`, {}, { preserveScroll: true });
+    };
+
+    const handleDeleteSlide = (id: number) => {
+        if (confirm('Are you sure you want to delete this event hero slide?')) {
+            router.delete(`/admin/hero-slides/${id}`, { preserveScroll: true });
+        }
+    };
+
+    const handleMoveSlide = (index: number, direction: 'up' | 'down') => {
+        const newSlides = [...heroSlides];
+        const targetIndex = direction === 'up' ? index - 1 : index + 1;
+        if (targetIndex < 0 || targetIndex >= newSlides.length) return;
+        const temp = newSlides[index];
+        newSlides[index] = newSlides[targetIndex];
+        newSlides[targetIndex] = temp;
+
+        const orders: Record<number, number> = {};
+        newSlides.forEach((s, idx) => {
+            orders[s.id] = idx + 1;
+        });
+
+        router.post('/admin/hero-slides/reorder', { orders }, { preserveScroll: true });
+    };
 
     return (
         <MainLayout>
@@ -243,12 +410,195 @@ export default function AdminSettings({ settings }: { settings: Record<string, a
                                 </div>
                             )}
 
-                            {/* TAB 2: Hero & Announcement Banner */}
+                            {/* TAB 2: Hero & Event Slider */}
                             {activeTab === 'hero' && (
-                                <div className="space-y-5">
-                                    <div className="border-b border-gray-100 pb-3">
-                                        <h3 className="text-base font-bold text-gray-900">Hero Section & Site Banners</h3>
-                                        <p className="text-xs text-gray-500">Control front-page marketing headlines, call-to-actions, and top alert bar</p>
+                                <div className="space-y-6">
+                                    <div className="border-b border-gray-100 pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                        <div>
+                                            <h3 className="text-base font-bold text-gray-900">Hero Section & Event Slider</h3>
+                                            <p className="text-xs text-gray-500">হোমপেজের হেডার অংশের স্লাইডার, ইভেন্ট-ভিত্তিক ফ্রেম শোকেস ও ব্যানার নিয়ন্ত্রণ করুন</p>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={openCreateSlideModal}
+                                            className="px-4 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-bold text-xs rounded-xl shadow-md shadow-violet-500/20 flex items-center justify-center gap-1.5 transition-all active:scale-95 shrink-0"
+                                        >
+                                            <Plus className="w-4 h-4" />
+                                            <span>নতুন ইভেন্ট স্লাইড যুক্ত করুন</span>
+                                        </button>
+                                    </div>
+
+                                    {/* Master Slider Global Settings */}
+                                    <div className="p-4 rounded-2xl bg-gradient-to-r from-violet-50/70 via-indigo-50/40 to-white border border-violet-100 space-y-3">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <div>
+                                                <span className="text-xs font-black text-violet-950 block">ইভেন্ট হিরো স্লাইডার (Event Hero Carousel)</span>
+                                                <span className="text-[11px] text-violet-700/80">চালু রাখলে হোমপেজের শীর্ষে আকর্ষণীয় ইভেন্ট ভিত্তিক ফ্রেম ও ব্যানার স্লাইড হবে</span>
+                                            </div>
+                                            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={formData.hero_slider_enabled}
+                                                    onChange={e => handleChange('hero_slider_enabled', e.target.checked)}
+                                                    className="sr-only peer"
+                                                />
+                                                <div className="w-10 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-violet-600"></div>
+                                            </label>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-violet-100/70 text-xs">
+                                            <div className="flex items-center justify-between p-2 rounded-xl bg-white/80 border border-violet-100">
+                                                <span className="font-bold text-slate-700">স্বয়ংক্রিয় স্লাইড (Autoplay)</span>
+                                                <label className="relative inline-flex items-center cursor-pointer">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={formData.hero_slider_autoplay}
+                                                        onChange={e => handleChange('hero_slider_autoplay', e.target.checked)}
+                                                        className="sr-only peer"
+                                                    />
+                                                    <div className="w-8 h-4.5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-violet-600"></div>
+                                                </label>
+                                            </div>
+
+                                            <div className="flex items-center justify-between p-2 rounded-xl bg-white/80 border border-violet-100">
+                                                <span className="font-bold text-slate-700">স্লাইড পরিবর্তনের বিরতি</span>
+                                                <select
+                                                    value={formData.hero_slider_interval}
+                                                    onChange={e => handleChange('hero_slider_interval', parseInt(e.target.value, 10))}
+                                                    className="py-1 px-2.5 rounded-lg border border-slate-200 text-xs font-bold text-violet-900 bg-white"
+                                                >
+                                                    <option value={3}>৩ সেকেন্ড</option>
+                                                    <option value={4}>৪ সেকেন্ড</option>
+                                                    <option value={5}>৫ সেকেন্ড (সুপারিশকৃত)</option>
+                                                    <option value={7}>৭ সেকেন্ড</option>
+                                                    <option value={10}>১০ সেকেন্ড</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Event Hero Slides List */}
+                                    <div className="space-y-3">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                                                <Flame className="w-4 h-4 text-emerald-600" />
+                                                <span>সক্রিয় ইভেন্ট স্লাইডসমূহ ({heroSlides.length}টি)</span>
+                                            </span>
+                                            <span className="text-[11px] text-slate-400">তীর বাটন চেপে ক্রম পরিবর্তন করুন</span>
+                                        </div>
+
+                                        {heroSlides.length === 0 ? (
+                                            <div className="p-8 text-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50">
+                                                <ImageIcon className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                                                <p className="text-xs font-bold text-slate-600">কোনো ইভেন্ট স্লাইড যুক্ত করা নেই</p>
+                                                <p className="text-[11px] text-slate-400 mt-0.5">নতুন স্লাইড তৈরি করতে উপরের বাটনে চাপুন</p>
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-2.5">
+                                                {heroSlides.map((slide, idx) => (
+                                                    <div 
+                                                        key={slide.id}
+                                                        className={`p-3 sm:p-3.5 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                                                            slide.is_active 
+                                                                ? 'bg-white border-slate-200/90 shadow-2xs hover:border-violet-300' 
+                                                                : 'bg-slate-50/70 border-slate-200/50 opacity-60'
+                                                        }`}
+                                                    >
+                                                        <div className="flex items-center gap-3 min-w-0">
+                                                            {/* Slide Order Buttons */}
+                                                            <div className="flex flex-col gap-0.5 shrink-0">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleMoveSlide(idx, 'up')}
+                                                                    disabled={idx === 0}
+                                                                    className="p-1 rounded-md hover:bg-slate-100 text-slate-500 disabled:opacity-20"
+                                                                    title="Move Up"
+                                                                >
+                                                                    <ArrowUp className="w-3.5 h-3.5" />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleMoveSlide(idx, 'down')}
+                                                                    disabled={idx === heroSlides.length - 1}
+                                                                    className="p-1 rounded-md hover:bg-slate-100 text-slate-500 disabled:opacity-20"
+                                                                    title="Move Down"
+                                                                >
+                                                                    <ArrowDown className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </div>
+
+                                                            {/* Preview Frame Thumbnail */}
+                                                            <div className="w-12 h-12 rounded-xl bg-slate-900 border border-slate-200 overflow-hidden shrink-0 relative flex items-center justify-center p-1">
+                                                                <img
+                                                                    src={slide.image_url}
+                                                                    alt={slide.title}
+                                                                    className="w-full h-full object-contain"
+                                                                    onError={(e) => { (e.currentTarget as any).src = '/apple-touch-icon.png'; }}
+                                                                />
+                                                            </div>
+
+                                                            {/* Title & Info */}
+                                                            <div className="min-w-0 flex-1">
+                                                                <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                                                                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700">
+                                                                        #{idx + 1}
+                                                                    </span>
+                                                                    {slide.badge_text && (
+                                                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/60 truncate max-w-[160px]">
+                                                                            {slide.badge_text_bn || slide.badge_text}
+                                                                        </span>
+                                                                    )}
+                                                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 uppercase">
+                                                                        {slide.theme_gradient || 'violet'}
+                                                                    </span>
+                                                                </div>
+                                                                <h4 className="text-xs font-black text-slate-900 truncate">
+                                                                    {slide.title_bn || slide.title}
+                                                                </h4>
+                                                                <p className="text-[11px] text-slate-500 truncate">
+                                                                    {slide.subtitle_bn || slide.subtitle || slide.title}
+                                                                </p>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* Actions */}
+                                                        <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleToggleSlide(slide.id)}
+                                                                className={`px-2.5 py-1 text-[11px] font-bold rounded-lg border transition-all flex items-center gap-1 ${
+                                                                    slide.is_active
+                                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                                                        : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200'
+                                                                }`}
+                                                            >
+                                                                {slide.is_active ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                                                                <span>{slide.is_active ? 'চালু' : 'বন্ধ'}</span>
+                                                            </button>
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openEditSlideModal(slide)}
+                                                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-violet-50 hover:text-violet-700 text-slate-600 border border-slate-200 transition-all"
+                                                                title="Edit Slide"
+                                                            >
+                                                                <Edit2 className="w-3.5 h-3.5" />
+                                                            </button>
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleDeleteSlide(slide.id)}
+                                                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 border border-slate-200 transition-all"
+                                                                title="Delete Slide"
+                                                            >
+                                                                <Trash2 className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
 
                                     {/* Announcement Bar Control */}
@@ -274,14 +624,20 @@ export default function AdminSettings({ settings }: { settings: Record<string, a
                                         />
                                     </div>
 
-                                    <div className="space-y-4 text-xs">
+                                    {/* Fallback Static Hero Content (Used when slider is disabled) */}
+                                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-4 text-xs">
+                                        <div className="border-b border-slate-200 pb-2">
+                                            <h4 className="font-bold text-slate-800">স্ট্যাটিক হিরো ফলব্যাক টেক্সট (Fallback Hero Settings)</h4>
+                                            <p className="text-[11px] text-slate-500">স্লাইডার বন্ধ থাকলে এই টেক্সট ও বাটনগুলো মূল হেডারে প্রদর্শিত হবে</p>
+                                        </div>
+
                                         <div className="space-y-1">
                                             <label className="font-bold text-gray-700">Hero Badge Text</label>
                                             <input
                                                 type="text"
                                                 value={formData.hero_badge}
                                                 onChange={e => handleChange('hero_badge', e.target.value)}
-                                                className="w-full p-2.5 rounded-xl border border-gray-200"
+                                                className="w-full p-2.5 rounded-xl border border-gray-200 bg-white"
                                             />
                                         </div>
 
@@ -291,7 +647,7 @@ export default function AdminSettings({ settings }: { settings: Record<string, a
                                                 type="text"
                                                 value={formData.hero_title}
                                                 onChange={e => handleChange('hero_title', e.target.value)}
-                                                className="w-full p-2.5 rounded-xl border border-gray-200"
+                                                className="w-full p-2.5 rounded-xl border border-gray-200 bg-white"
                                             />
                                         </div>
 
@@ -301,7 +657,7 @@ export default function AdminSettings({ settings }: { settings: Record<string, a
                                                 rows={2}
                                                 value={formData.hero_subtitle}
                                                 onChange={e => handleChange('hero_subtitle', e.target.value)}
-                                                className="w-full p-2.5 rounded-xl border border-gray-200"
+                                                className="w-full p-2.5 rounded-xl border border-gray-200 bg-white"
                                             />
                                         </div>
 
@@ -312,7 +668,7 @@ export default function AdminSettings({ settings }: { settings: Record<string, a
                                                     type="text"
                                                     value={formData.hero_cta_text}
                                                     onChange={e => handleChange('hero_cta_text', e.target.value)}
-                                                    className="w-full p-2.5 rounded-xl border border-gray-200"
+                                                    className="w-full p-2.5 rounded-xl border border-gray-200 bg-white"
                                                 />
                                             </div>
 
@@ -322,7 +678,7 @@ export default function AdminSettings({ settings }: { settings: Record<string, a
                                                     type="text"
                                                     value={formData.hero_secondary_cta_text}
                                                     onChange={e => handleChange('hero_secondary_cta_text', e.target.value)}
-                                                    className="w-full p-2.5 rounded-xl border border-gray-200"
+                                                    className="w-full p-2.5 rounded-xl border border-gray-200 bg-white"
                                                 />
                                             </div>
                                         </div>
@@ -1017,6 +1373,364 @@ export default function AdminSettings({ settings }: { settings: Record<string, a
                     </div>
                 </div>
             </div>
+
+            {/* HERO SLIDE MODAL (CREATE / EDIT) */}
+            {slideModalOpen && (
+                <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+                    <div className="max-w-2xl w-full bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden my-auto max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95">
+                        {/* Header */}
+                        <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-violet-50 to-indigo-50/40 shrink-0">
+                            <div className="flex items-center gap-2.5">
+                                <div className="w-9 h-9 rounded-xl bg-violet-600 text-white flex items-center justify-center shadow-xs">
+                                    <Sparkles className="w-5 h-5 text-amber-300" />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm sm:text-base font-black text-slate-900">
+                                        {editingSlide ? 'ইভেন্ট স্লাইড এডিট করুন' : 'নতুন ইভেন্ট স্লাইড তৈরি করুন'}
+                                    </h3>
+                                    <p className="text-[11px] text-slate-500">হোমপেজের শীর্ষে প্রদর্শিত ছবি ও টেক্সট কাস্টমাইজ করুন</p>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setSlideModalOpen(false)}
+                                className="p-1.5 rounded-xl hover:bg-slate-200/60 text-slate-500 transition-colors"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        {/* Form Body (Scrollable) */}
+                        <form onSubmit={handleSaveSlide} className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs">
+                            {/* Quick Autofill from Published Campaign */}
+                            {publishedCampaigns && publishedCampaigns.length > 0 && (
+                                <div className="p-3 rounded-2xl bg-violet-50/70 border border-violet-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <span className="font-bold text-violet-900 flex items-center gap-1.5 shrink-0">
+                                        <span>⚡</span>
+                                        <span>ক্যাম্পেইন থেকে দ্রুত পূরণ:</span>
+                                    </span>
+                                    <select
+                                        onChange={e => e.target.value && handleQuickImportCampaign(e.target.value)}
+                                        defaultValue=""
+                                        className="py-1.5 px-3 rounded-xl border border-violet-200 bg-white text-xs font-bold text-slate-800 w-full sm:max-w-xs"
+                                    >
+                                        <option value="">-- প্রকাশিত ক্যাম্পেইন নির্বাচন করুন --</option>
+                                        {publishedCampaigns.map(c => (
+                                            <option key={c.id} value={c.id}>
+                                                {c.title_bn || c.title}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
+
+                            {/* Image Upload Area & Preview */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                <div className="space-y-1.5">
+                                    <label className="font-bold text-slate-700 block">
+                                        প্রধান ফ্রেম/ব্যানার ছবি (Main Frame / Graphic) *
+                                    </label>
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-200 p-1 shrink-0 flex items-center justify-center overflow-hidden relative">
+                                            {slideImagePreview ? (
+                                                <img
+                                                    src={slideImagePreview}
+                                                    alt="Preview"
+                                                    className="w-full h-full object-contain"
+                                                />
+                                            ) : (
+                                                <ImageIcon className="w-6 h-6 text-slate-400" />
+                                            )}
+                                        </div>
+
+                                        <div className="flex-1 space-y-1">
+                                            <input
+                                                type="file"
+                                                accept="image/*"
+                                                onChange={e => {
+                                                    const f = e.target.files?.[0];
+                                                    if (f) {
+                                                        setSlideImageFile(f);
+                                                        setSlideImagePreview(URL.createObjectURL(f));
+                                                    }
+                                                }}
+                                                className="w-full text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-violet-100 file:text-violet-700 hover:file:bg-violet-200"
+                                            />
+                                            <input
+                                                type="text"
+                                                placeholder="অথবা ইমেজের পাথ (যেমন: /storage/frames/...)"
+                                                value={slideForm.image_url}
+                                                onChange={e => {
+                                                    setSlideForm(prev => ({ ...prev, image_url: e.target.value }));
+                                                    if (!slideImageFile) setSlideImagePreview(e.target.value);
+                                                }}
+                                                className="w-full p-2 rounded-xl border border-slate-200 text-[11px]"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <label className="font-bold text-slate-700 block">
+                                        দ্বিতীয় কোলাজ ফ্রেম (Secondary Collage Frame - ঐচ্ছিক)
+                                    </label>
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-200 p-1 shrink-0 flex items-center justify-center overflow-hidden relative">
+                                            {slideSecImagePreview ? (
+                                                <img
+                                                    src={slideSecImagePreview}
+                                                    alt="Secondary Preview"
+                                                    className="w-full h-full object-contain"
+                                                />
+                                            ) : (
+                                                <ImageIcon className="w-6 h-6 text-slate-400" />
+                                            )}
+                                        </div>
+
+                                        <div className="flex-1 space-y-1">
+                                            <input
+                                                type="file"
+                                                accept="image/*"
+                                                onChange={e => {
+                                                    const f = e.target.files?.[0];
+                                                    if (f) {
+                                                        setSlideSecImageFile(f);
+                                                        setSlideSecImagePreview(URL.createObjectURL(f));
+                                                    }
+                                                }}
+                                                className="w-full text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200"
+                                            />
+                                            <input
+                                                type="text"
+                                                placeholder="দ্বিতীয় ফ্রেমের লিংক বা পাথ (ঐচ্ছিক)"
+                                                value={slideForm.secondary_image_url}
+                                                onChange={e => {
+                                                    setSlideForm(prev => ({ ...prev, secondary_image_url: e.target.value }));
+                                                    if (!slideSecImageFile) setSlideSecImagePreview(e.target.value);
+                                                }}
+                                                className="w-full p-2 rounded-xl border border-slate-200 text-[11px]"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Titles: English & Bengali */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                    <label className="font-bold text-slate-700">শিরোনাম (বাংলা)</label>
+                                    <input
+                                        type="text"
+                                        placeholder="যেমন: মহান বিজয় দিবস ও জাতীয় উৎসবের ফ্রেম"
+                                        value={slideForm.title_bn}
+                                        onChange={e => setSlideForm(prev => ({ ...prev, title_bn: e.target.value }))}
+                                        className="w-full p-2.5 rounded-xl border border-slate-200 font-bold"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="font-bold text-slate-700">Title (English) *</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="e.g. Celebrate Victory Day 2026"
+                                        value={slideForm.title}
+                                        onChange={e => setSlideForm(prev => ({ ...prev, title: e.target.value }))}
+                                        className="w-full p-2.5 rounded-xl border border-slate-200 font-bold"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Subtitles: English & Bengali */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                    <label className="font-bold text-slate-700">সাবটাইটেল / বিবরণ (বাংলা)</label>
+                                    <textarea
+                                        rows={2}
+                                        placeholder="সংক্ষিপ্ত বিবরণ বা শুভেচ্ছা বার্তা..."
+                                        value={slideForm.subtitle_bn}
+                                        onChange={e => setSlideForm(prev => ({ ...prev, subtitle_bn: e.target.value }))}
+                                        className="w-full p-2 rounded-xl border border-slate-200 text-xs"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="font-bold text-slate-700">Subtitle (English)</label>
+                                    <textarea
+                                        rows={2}
+                                        placeholder="Short description or tagline..."
+                                        value={slideForm.subtitle}
+                                        onChange={e => setSlideForm(prev => ({ ...prev, subtitle: e.target.value }))}
+                                        className="w-full p-2 rounded-xl border border-slate-200 text-xs"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Badges: Bengali & English */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                    <label className="font-bold text-slate-700">ইভেন্ট ব্যাজ (বাংলা)</label>
+                                    <input
+                                        type="text"
+                                        placeholder="যেমন: 🔥 বিশেষ জাতীয় ইভেন্ট"
+                                        value={slideForm.badge_text_bn}
+                                        onChange={e => setSlideForm(prev => ({ ...prev, badge_text_bn: e.target.value }))}
+                                        className="w-full p-2.5 rounded-xl border border-slate-200"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="font-bold text-slate-700">Badge Text (English)</label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. 🔥 Featured Event"
+                                        value={slideForm.badge_text}
+                                        onChange={e => setSlideForm(prev => ({ ...prev, badge_text: e.target.value }))}
+                                        className="w-full p-2.5 rounded-xl border border-slate-200"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Action Buttons (Primary & Secondary) */}
+                            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                                <span className="font-bold text-slate-800 block text-xs">অ্যাকশন বাটন কনফিগারেশন (Buttons & Links)</span>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <div className="space-y-1">
+                                        <label className="font-bold text-slate-600">বাটন ১ টেক্সট (বাংলা)</label>
+                                        <input
+                                            type="text"
+                                            value={slideForm.cta_text_bn}
+                                            onChange={e => setSlideForm(prev => ({ ...prev, cta_text_bn: e.target.value }))}
+                                            className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="font-bold text-slate-600">Button 1 Text (EN)</label>
+                                        <input
+                                            type="text"
+                                            value={slideForm.cta_text}
+                                            onChange={e => setSlideForm(prev => ({ ...prev, cta_text: e.target.value }))}
+                                            className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="font-bold text-slate-600">বাটন ১ লিংক (URL)</label>
+                                        <input
+                                            type="text"
+                                            value={slideForm.cta_link}
+                                            onChange={e => setSlideForm(prev => ({ ...prev, cta_link: e.target.value }))}
+                                            className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                                    <div className="space-y-1">
+                                        <label className="font-bold text-slate-600">বাটন ২ টেক্সট (বাংলা)</label>
+                                        <input
+                                            type="text"
+                                            value={slideForm.secondary_cta_text_bn}
+                                            onChange={e => setSlideForm(prev => ({ ...prev, secondary_cta_text_bn: e.target.value }))}
+                                            className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="font-bold text-slate-600">Button 2 Text (EN)</label>
+                                        <input
+                                            type="text"
+                                            value={slideForm.secondary_cta_text}
+                                            onChange={e => setSlideForm(prev => ({ ...prev, secondary_cta_text: e.target.value }))}
+                                            className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="font-bold text-slate-600">বাটন ২ লিংক (URL)</label>
+                                        <input
+                                            type="text"
+                                            value={slideForm.secondary_cta_link}
+                                            onChange={e => setSlideForm(prev => ({ ...prev, secondary_cta_link: e.target.value }))}
+                                            className="w-full p-2 rounded-xl border border-slate-200 bg-white"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Theme Gradient, Order & Dates */}
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="space-y-1">
+                                    <label className="font-bold text-slate-700">কালার থিম (Theme Gradient)</label>
+                                    <select
+                                        value={slideForm.theme_gradient}
+                                        onChange={e => setSlideForm(prev => ({ ...prev, theme_gradient: e.target.value }))}
+                                        className="w-full p-2.5 rounded-xl border border-slate-200 font-bold"
+                                    >
+                                        <option value="emerald">🟢 Emerald / জাতীয় উৎসব (লাল-সবুজ)</option>
+                                        <option value="violet">🟣 Violet / মডার্ন পার্পল</option>
+                                        <option value="amber">🟡 Amber / উৎসব ও গোল্ডেন</option>
+                                        <option value="crimson">🔴 Crimson / রক্তিম চেতনা</option>
+                                        <option value="ocean">🔵 Ocean / শান্ত রয়েল ব্লু</option>
+                                        <option value="sunset">🟠 Sunset / ওয়ার্ম সানসেট</option>
+                                    </select>
+                                </div>
+
+                                <div className="space-y-1">
+                                    <label className="font-bold text-slate-700">স্লাইড শুরুর তারিখ (ঐচ্ছিক)</label>
+                                    <input
+                                        type="date"
+                                        value={slideForm.start_date}
+                                        onChange={e => setSlideForm(prev => ({ ...prev, start_date: e.target.value }))}
+                                        className="w-full p-2.5 rounded-xl border border-slate-200 text-xs"
+                                    />
+                                </div>
+
+                                <div className="space-y-1">
+                                    <label className="font-bold text-slate-700">স্লাইড সমাপ্তির তারিখ (ঐচ্ছিক)</label>
+                                    <input
+                                        type="date"
+                                        value={slideForm.end_date}
+                                        onChange={e => setSlideForm(prev => ({ ...prev, end_date: e.target.value }))}
+                                        className="w-full p-2.5 rounded-xl border border-slate-200 text-xs"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Active Switch */}
+                            <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200">
+                                <div>
+                                    <span className="font-bold text-slate-800 block text-xs">স্লাইডটি এখনই সাইটে চালু রাখুন</span>
+                                    <span className="text-[11px] text-slate-500">অন থাকলে হোমপেজের হিরো স্লাইডারে প্রদর্শিত হবে</span>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={slideForm.is_active}
+                                        onChange={e => setSlideForm(prev => ({ ...prev, is_active: e.target.checked }))}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-10 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                                </label>
+                            </div>
+
+                            {/* Footer Submit / Cancel */}
+                            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setSlideModalOpen(false)}
+                                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 font-bold transition-all"
+                                >
+                                    বাতিল
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={slideSaving}
+                                    className="px-6 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-bold rounded-xl shadow-md shadow-violet-500/25 transition-all active:scale-95 disabled:opacity-50"
+                                >
+                                    {slideSaving ? 'সংরক্ষণ হচ্ছে...' : 'স্লাইড সংরক্ষণ করুন'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
         </MainLayout>
     );
 }

@@ -36,11 +36,14 @@ class Campaign extends Model
         'action_link_url',
         'action_link_text',
         'slots_config',
+        'enable_showcase',
+        'showcase_mode',
     ];
 
     protected $casts = [
         'is_featured' => 'boolean',
         'is_trending' => 'boolean',
+        'enable_showcase' => 'boolean',
         'supporters_count' => 'integer',
         'views_count' => 'integer',
         'start_date' => 'date',
@@ -71,6 +74,15 @@ class Campaign extends Model
     public function supporters(): HasMany
     {
         return $this->hasMany(CampaignSupporter::class);
+    }
+
+    public function showcaseSupporters(): HasMany
+    {
+        return $this->hasMany(CampaignSupporter::class)
+            ->where('status', 'published')
+            ->whereNotNull('photo_url')
+            ->where('photo_url', '!=', '')
+            ->latest();
     }
 
     public function generatedPhotos(): HasMany

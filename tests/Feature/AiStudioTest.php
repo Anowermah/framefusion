@@ -73,6 +73,20 @@ class AiStudioTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('success', true)
             ->assertJsonStructure(['success', 'reply', 'campaigns']);
+            
+        $this->assertNotEmpty($response->json('reply'));
+        $this->assertNotEmpty($response->json('campaigns'));
+    }
+
+    public function test_ai_chat_resilience_when_query_has_no_exact_match(): void
+    {
+        $response = $this->postJson('/api/ai/chat', [
+            'message' => 'অজানা কোনো ফ্রেমের অনুরোধ'
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonStructure(['success', 'reply', 'campaigns']);
     }
 
     public function test_ai_chat_validates_empty_message(): void

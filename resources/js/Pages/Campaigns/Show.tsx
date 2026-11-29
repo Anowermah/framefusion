@@ -9,8 +9,18 @@ import {
     Bookmark, Flag, ArrowRight, Camera,
     Check, Sparkles, MessageSquare, ThumbsUp,
     ShieldAlert, X, Heart, Edit, QrCode, Download,
-    ExternalLink, BadgeCheck, CheckCircle2, MessageCircle
+    ExternalLink, BadgeCheck, CheckCircle2, MessageCircle,
+    Trash2, CheckCheck, ZoomIn, Clock, User
 } from 'lucide-react';
+
+export interface SupporterShowcaseItem {
+    id: number;
+    supporter_name: string;
+    photo_url: string;
+    likes_count: number;
+    is_featured?: boolean;
+    time_ago: string;
+}
 
 interface CampaignShowProps {
     campaign: CampaignData & {
@@ -24,6 +34,8 @@ interface CampaignShowProps {
         og_image_url?: string;
         direct_frame_url?: string;
         canonical_url?: string;
+        enable_showcase?: boolean;
+        showcase_mode?: string;
         primary_frame?: {
             aspect_ratio?: string;
         };
@@ -43,9 +55,18 @@ interface CampaignShowProps {
         }[];
     };
     relatedCampaigns: CampaignData[];
+    showcaseSupporters?: SupporterShowcaseItem[];
+    pendingSupporters?: { id: number; supporter_name: string; photo_url: string; time_ago: string }[];
+    canManageShowcase?: boolean;
 }
 
-export default function Show({ campaign, relatedCampaigns = [] }: CampaignShowProps) {
+export default function Show({ 
+    campaign, 
+    relatedCampaigns = [], 
+    showcaseSupporters = [], 
+    pendingSupporters = [],
+    canManageShowcase = false 
+}: CampaignShowProps) {
     const { language, t } = useLanguage();
     const { auth } = usePage().props as any;
 
@@ -67,6 +88,84 @@ export default function Show({ campaign, relatedCampaigns = [] }: CampaignShowPr
     const [qrModalOpen, setQrModalOpen] = useState(false);
     const [captionCopied, setCaptionCopied] = useState(false);
     const qrCanvasRef = useRef<HTMLDivElement>(null);
+
+    // Community Showcase States & Handlers
+    const [supportersList, setSupportersList] = useState<SupporterShowcaseItem[]>(showcaseSupporters);
+    const [pendingList, setPendingList] = useState<any[]>(pendingSupporters);
+    const [likedIds, setLikedIds] = useState<Set<number>>(new Set());
+    const [previewPhoto, setPreviewPhoto] = useState<SupporterShowcaseItem | null>(null);
+    const [activeFilter, setActiveFilter] = useState<'all' | 'popular'>('all');
+
+    const handleLikeSupporter = async (supporterId: number) => {
+        if (likedIds.has(supporterId)) return;
+
+        setLikedIds(prev => new Set(prev).add(supporterId));
+        setSupportersList(prev => prev.map(s => s.id === supporterId ? { ...s, likes_count: s.likes_count + 1 } : s));
+
+        try {
+            await fetch(`/campaigns/${campaign.id}/supporters/${supporterId}/like`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as any)?.content || '',
+                },
+            });
+        } catch (e) {
+            console.warn(e);
+        }
+    };
+
+    const handleApproveSupporter = async (supporterId: number) => {
+        try {
+            const res = await fetch(`/campaigns/${campaign.id}/supporters/${supporterId}/status`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as any)?.content || '',
+                },
+                body: JSON.stringify({ status: 'published' }),
+            });
+            const data = await res.json();
+            if (data.success) {
+                const item = pendingList.find(p => p.id === supporterId);
+                if (item) {
+                    setPendingList(prev => prev.filter(p => p.id !== supporterId));
+                    setSupportersList(prev => [{ ...item, likes_count: 0 }, ...prev]);
+                }
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    };
+
+    const handleDeleteSupporter = async (supporterId: number) => {
+        if (!confirm(language === 'bn' ? 'আপনি কি এই ছবিটি মুছে ফেলতে চান?' : 'Are you sure you want to remove this photo?')) {
+            return;
+        }
+
+        try {
+            const res = await fetch(`/campaigns/${campaign.id}/supporters/${supporterId}`, {
+                method: 'DELETE',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as any)?.content || '',
+                },
+            });
+            const data = await res.json();
+            if (data.success) {
+                setSupportersList(prev => prev.filter(s => s.id !== supporterId));
+                setPendingList(prev => prev.filter(p => p.id !== supporterId));
+                if (previewPhoto?.id === supporterId) {
+                    setPreviewPhoto(null);
+                }
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    };
 
     const title = language === 'bn' && campaign.title_bn ? campaign.title_bn : campaign.title;
     const description = language === 'bn' && campaign.description_bn ? campaign.description_bn : campaign.description;
@@ -480,52 +579,239 @@ export default function Show({ campaign, relatedCampaigns = [] }: CampaignShowPr
                     </div>
                 </div>
 
-                {/* Supporter Gallery Section */}
-                <div className="bg-white rounded-3xl border border-gray-100 shadow-card p-6 sm:p-10 space-y-6">
-                    <div className="flex items-center justify-between">
+                {/* Community Supporters Showcase Wall */}
+                <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-10 space-y-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
-                            <h2 className="text-xl sm:text-2xl font-black text-gray-900">{t('supporterGallery')}</h2>
-                            <p className="text-xs text-gray-500 mt-0.5">Photos created and shared by community supporters</p>
-                        </div>
-
-                        <Link
-                            href={`/campaigns/${campaign.slug}/editor`}
-                            className="px-4 py-2 bg-brand-50 text-brand-600 hover:bg-brand-500 hover:text-white rounded-xl text-xs font-bold transition-all"
-                        >
-                            + Add Your Photo
-                        </Link>
-                    </div>
-
-                    {campaign.gallery_posts && campaign.gallery_posts.length > 0 ? (
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-                            {campaign.gallery_posts.map((post) => (
-                                <div key={post.id} className="rounded-2xl border border-gray-100 overflow-hidden bg-gray-50 flex flex-col justify-between">
-                                    <img src={post.image_url} alt="Supporter" className="w-full aspect-square object-cover" />
-                                    <div className="p-3 text-xs flex items-center justify-between">
-                                        <span className="font-bold text-gray-800 truncate">{post.user.name}</span>
-                                        <span className="flex items-center gap-1 text-gray-500">
-                                            <Heart className="w-3.5 h-3.5 text-accent" />
-                                            {post.likes_count}
-                                        </span>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="py-12 text-center space-y-3 bg-gray-50/50 rounded-2xl border border-dashed border-gray-200">
-                            <div className="w-12 h-12 mx-auto rounded-full bg-brand-50 text-brand-500 flex items-center justify-center">
-                                <Sparkles className="w-6 h-6" />
+                            <div className="flex items-center gap-2">
+                                <span className="p-1.5 rounded-xl bg-purple-50 text-purple-600">
+                                    <Sparkles className="w-5 h-5 text-amber-500 fill-amber-400" />
+                                </span>
+                                <h2 className="text-xl sm:text-2xl font-black text-gray-900">
+                                    {language === 'bn' ? 'কমিউনিটি ওয়াল — সাম্প্রতিক ফ্রেম ব্যবহারকারী' : 'Community Wall — Recent Supporters'}
+                                </h2>
                             </div>
-                            <p className="text-xs text-gray-500 max-w-sm mx-auto">{t('noSupportersYet')}</p>
+                            <p className="text-xs text-gray-500 mt-1">
+                                {language === 'bn' 
+                                    ? 'এই ক্যাম্পেইনে যারা নিজেদের ছবি দিয়ে ফ্রেম তৈরি করেছেন তাদের সাম্প্রতিক পোস্ট'
+                                    : 'Live showcase of photos created and shared by community supporters'}
+                            </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 self-start sm:self-auto">
+                            {supportersList.length > 0 && (
+                                <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-bold text-slate-600">
+                                    <button
+                                        onClick={() => setActiveFilter('all')}
+                                        className={`px-3 py-1 rounded-lg transition-all ${activeFilter === 'all' ? 'bg-white text-purple-600 shadow-2xs' : 'hover:text-slate-900'}`}
+                                    >
+                                        {language === 'bn' ? 'সাম্প্রতিক' : 'Recent'}
+                                    </button>
+                                    <button
+                                        onClick={() => setActiveFilter('popular')}
+                                        className={`px-3 py-1 rounded-lg transition-all ${activeFilter === 'popular' ? 'bg-white text-purple-600 shadow-2xs' : 'hover:text-slate-900'}`}
+                                    >
+                                        {language === 'bn' ? 'জনপ্রিয় ❤️' : 'Popular ❤️'}
+                                    </button>
+                                </div>
+                            )}
+
                             <Link
                                 href={`/campaigns/${campaign.slug}/editor`}
-                                className="inline-block mt-2 px-5 py-2.5 bg-brand-500 text-white rounded-xl text-xs font-bold hover:bg-brand-600 shadow-xs"
+                                className="px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-600/20 active:scale-95 transition-all flex items-center gap-1.5"
                             >
-                                {t('chooseYourPhoto')}
+                                <Camera className="w-3.5 h-3.5" />
+                                <span>{language === 'bn' ? '+ নিজের ছবি ফ্রেম করুন' : '+ Frame Your Photo'}</span>
+                            </Link>
+                        </div>
+                    </div>
+
+                    {/* Pending Moderation Notice for Creator/Admin */}
+                    {canManageShowcase && pendingList.length > 0 && (
+                        <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200/90 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2 text-amber-900 font-bold text-xs sm:text-sm">
+                                    <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                                    <span>
+                                        {language === 'bn' 
+                                            ? `মডারেশন কিউ: ${pendingList.length}টি নতুন ফ্রেম ফটো পর্যালোচনার অপেক্ষায়`
+                                            : `Moderation Queue: ${pendingList.length} new photos awaiting approval`}
+                                    </span>
+                                </div>
+                                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-200/70 text-amber-800">
+                                    {language === 'bn' ? 'অনুমোদন প্রয়োজন' : 'Approval Required'}
+                                </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
+                                {pendingList.map((item) => (
+                                    <div key={item.id} className="relative group rounded-xl overflow-hidden bg-white border border-amber-200 shadow-2xs p-1.5 space-y-1.5">
+                                        <img src={item.photo_url} alt="Pending" className="w-full aspect-square object-cover rounded-lg" />
+                                        <div className="text-[10px] font-bold text-slate-800 truncate px-0.5">
+                                            {item.supporter_name}
+                                        </div>
+                                        <div className="flex items-center gap-1">
+                                            <button
+                                                onClick={() => handleApproveSupporter(item.id)}
+                                                className="flex-1 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] flex items-center justify-center gap-0.5 transition-colors"
+                                                title="Approve & Publish"
+                                            >
+                                                <Check className="w-3 h-3" />
+                                                <span>{language === 'bn' ? 'অনুমোদন' : 'Approve'}</span>
+                                            </button>
+                                            <button
+                                                onClick={() => handleDeleteSupporter(item.id)}
+                                                className="p-1 rounded-md bg-red-50 hover:bg-red-100 text-red-600 transition-colors"
+                                                title="Delete"
+                                            >
+                                                <Trash2 className="w-3 h-3" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Published Supporters Grid */}
+                    {supportersList.length > 0 ? (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-5">
+                            {[...supportersList]
+                                .sort((a, b) => activeFilter === 'popular' ? (b.likes_count - a.likes_count) : (b.id - a.id))
+                                .map((supporter) => (
+                                    <div 
+                                        key={supporter.id} 
+                                        className="group rounded-2xl border border-slate-200/80 overflow-hidden bg-white hover:border-purple-300 hover:shadow-lg transition-all flex flex-col justify-between"
+                                    >
+                                        {/* Framed Photo with Zoom overlay on click */}
+                                        <div 
+                                            onClick={() => setPreviewPhoto(supporter)}
+                                            className="relative w-full aspect-square overflow-hidden bg-slate-50 cursor-pointer"
+                                        >
+                                            <img 
+                                                src={supporter.photo_url} 
+                                                alt={supporter.supporter_name} 
+                                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
+                                                loading="lazy"
+                                            />
+                                            <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                                                <span className="p-2 rounded-full bg-black/40 backdrop-blur-xs">
+                                                    <ZoomIn className="w-5 h-5" />
+                                                </span>
+                                            </div>
+
+                                            {/* Creator/Admin quick delete button */}
+                                            {canManageShowcase && (
+                                                <button
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleDeleteSupporter(supporter.id);
+                                                    }}
+                                                    className="absolute top-2 right-2 p-1.5 rounded-lg bg-red-600/90 text-white opacity-0 group-hover:opacity-100 hover:bg-red-700 transition-all shadow-md"
+                                                    title="Delete Supporter Photo"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {/* Supporter Details Bar */}
+                                        <div className="p-2.5 sm:p-3 flex items-center justify-between gap-2 border-t border-slate-100 bg-white">
+                                            <div className="min-w-0 flex-1">
+                                                <div className="font-bold text-xs text-slate-800 truncate flex items-center gap-1">
+                                                    <User className="w-3 h-3 text-purple-600 shrink-0" />
+                                                    <span className="truncate">{supporter.supporter_name}</span>
+                                                </div>
+                                                <div className="text-[10px] text-slate-400 font-medium">
+                                                    {supporter.time_ago}
+                                                </div>
+                                            </div>
+
+                                            {/* Heart Like Button */}
+                                            <button
+                                                onClick={() => handleLikeSupporter(supporter.id)}
+                                                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold transition-all active:scale-90 ${
+                                                    likedIds.has(supporter.id)
+                                                        ? 'bg-rose-50 text-rose-600'
+                                                        : 'text-slate-400 hover:text-rose-500 hover:bg-rose-50/60'
+                                                }`}
+                                                title="Like this photo"
+                                            >
+                                                <Heart className={`w-3.5 h-3.5 ${likedIds.has(supporter.id) ? 'fill-rose-500 text-rose-500' : ''}`} />
+                                                <span className="text-[11px]">{supporter.likes_count}</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                        </div>
+                    ) : (
+                        <div className="py-12 sm:py-16 text-center space-y-3.5 bg-gradient-to-b from-purple-50/40 to-slate-50/40 rounded-2xl border border-dashed border-purple-200">
+                            <div className="w-14 h-14 mx-auto rounded-full bg-purple-100/80 text-purple-600 flex items-center justify-center shadow-xs">
+                                <Sparkles className="w-7 h-7 text-amber-500 fill-amber-400" />
+                            </div>
+                            <div className="max-w-md mx-auto space-y-1">
+                                <h3 className="text-sm font-bold text-slate-800">
+                                    {language === 'bn' ? 'এখনো কোনো ছবি প্রদর্শিত হয়নি' : 'No photos showcase yet'}
+                                </h3>
+                                <p className="text-xs text-slate-500">
+                                    {language === 'bn'
+                                        ? 'এই ক্যাম্পেইনে আপনার ছবি যুক্ত করে কমিউনিটি ওয়ালে প্রথম সমর্থক হিসেবে স্থান করে নিন!'
+                                        : 'Be the very first supporter to feature your framed photo on the community wall!'}
+                                </p>
+                            </div>
+                            <Link
+                                href={`/campaigns/${campaign.slug}/editor`}
+                                className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-600/20 active:scale-95 transition-all"
+                            >
+                                <Camera className="w-4 h-4" />
+                                <span>{language === 'bn' ? 'এখনই নিজের ছবি তৈরি করুন' : 'Create Your Framed Photo'}</span>
                             </Link>
                         </div>
                     )}
                 </div>
+
+                {/* Lightbox Preview Modal for Zoomed View */}
+                {previewPhoto && (
+                    <div 
+                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+                        onClick={() => setPreviewPhoto(null)}
+                    >
+                        <div 
+                            className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl relative animate-in zoom-in-95 duration-150"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <button
+                                onClick={() => setPreviewPhoto(null)}
+                                className="absolute top-3 right-3 z-10 p-2 rounded-full bg-black/60 hover:bg-black/80 text-white transition-colors"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                            <div className="w-full aspect-square bg-slate-900 flex items-center justify-center">
+                                <img src={previewPhoto.photo_url} alt={previewPhoto.supporter_name} className="w-full h-full object-contain" />
+                            </div>
+                            <div className="p-4 sm:p-5 flex items-center justify-between bg-white border-t border-slate-100">
+                                <div>
+                                    <div className="font-extrabold text-sm text-slate-900 flex items-center gap-1.5">
+                                        <User className="w-4 h-4 text-purple-600" />
+                                        <span>{previewPhoto.supporter_name}</span>
+                                    </div>
+                                    <div className="text-xs text-slate-400 mt-0.5">{previewPhoto.time_ago}</div>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        onClick={() => handleLikeSupporter(previewPhoto.id)}
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                                            likedIds.has(previewPhoto.id) ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 text-slate-700 hover:bg-rose-50'
+                                        }`}
+                                    >
+                                        <Heart className={`w-4 h-4 ${likedIds.has(previewPhoto.id) ? 'fill-rose-500 text-rose-500' : ''}`} />
+                                        <span>{previewPhoto.likes_count}</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {/* Related Campaigns */}
                 {relatedCampaigns.length > 0 && (

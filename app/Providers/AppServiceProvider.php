@@ -135,6 +135,32 @@ class AppServiceProvider extends ServiceProvider
                         if (!Schema::hasColumn('campaigns', 'slots_config')) {
                             $table->json('slots_config')->nullable();
                         }
+                        if (!Schema::hasColumn('campaigns', 'enable_showcase')) {
+                            $table->boolean('enable_showcase')->default(true);
+                        }
+                        if (!Schema::hasColumn('campaigns', 'showcase_mode')) {
+                            $table->string('showcase_mode')->default('instant');
+                        }
+                    });
+                }
+            } catch (\Throwable $e) {}
+
+            // Auto-heal missing showcase columns on campaign_supporters table
+            try {
+                if (Schema::hasTable('campaign_supporters')) {
+                    Schema::table('campaign_supporters', function (Blueprint $table) {
+                        if (!Schema::hasColumn('campaign_supporters', 'photo_url')) {
+                            $table->string('photo_url')->nullable();
+                        }
+                        if (!Schema::hasColumn('campaign_supporters', 'status')) {
+                            $table->string('status')->default('published');
+                        }
+                        if (!Schema::hasColumn('campaign_supporters', 'likes_count')) {
+                            $table->integer('likes_count')->default(0);
+                        }
+                        if (!Schema::hasColumn('campaign_supporters', 'is_featured')) {
+                            $table->boolean('is_featured')->default(false);
+                        }
                     });
                 }
             } catch (\Throwable $e) {}

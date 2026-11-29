@@ -21,7 +21,7 @@ interface ChatMessage {
 }
 
 export default function AiChatWidget() {
-    const { platform_settings, featuredCampaigns, trendingCampaigns, recentCampaigns } = (usePage?.()?.props || {}) as any;
+    const { platform_settings, featuredCampaigns, trendingCampaigns, recentCampaigns, active_campaigns_pool } = (usePage?.()?.props || {}) as any;
     const { language, t } = useLanguage();
 
     const isEnabled = (platform_settings?.ai_assistant_enabled !== false) && 
@@ -99,6 +99,7 @@ export default function AiChatWidget() {
         setIsLoading(true);
 
         const availablePool = [
+            ...(Array.isArray(active_campaigns_pool) ? active_campaigns_pool : []),
             ...(Array.isArray(featuredCampaigns) ? featuredCampaigns : []),
             ...(Array.isArray(trendingCampaigns) ? trendingCampaigns : []),
             ...(Array.isArray(recentCampaigns) ? recentCampaigns : []),
@@ -157,24 +158,46 @@ export default function AiChatWidget() {
 
             // Filter in-memory pool for relevant keywords
             const lowerQuery = query.toLowerCase();
+            const words = lowerQuery.split(/\s+/).filter(w => w.length > 1);
+
             const filtered = uniquePool.filter((c: any) => {
                 const title = (c.title || '').toLowerCase();
                 const titleBn = (c.title_bn || '').toLowerCase();
                 const tags = (c.tags || '').toLowerCase();
-                return title.includes(lowerQuery) || titleBn.includes(lowerQuery) || tags.includes(lowerQuery);
+                const hasFull = title.includes(lowerQuery) || titleBn.includes(lowerQuery) || tags.includes(lowerQuery);
+                const hasWord = words.some(w => title.includes(w) || titleBn.includes(w) || tags.includes(w));
+                return hasFull || hasWord;
             });
 
             const fallbackFrames = filtered.length > 0 ? filtered.slice(0, 4) : uniquePool.slice(0, 4);
 
             let fallbackReply = '';
-            if (isQueryBn) {
-                fallbackReply = fallbackFrames.length > 0
-                    ? `আপনার জন্য ${fallbackFrames.length}টি চমৎকার ফ্রেম নিচে সাজিয়ে দেওয়া হলো! যেকোনো একটি ফ্রেমে ট্যাপ করে ছবি আপলোড করে নিমেষে তৈরি করে নিন:`
-                    : 'আপনার জন্য জনপ্রিয় ফ্রেমগুলো নিচে দেখতে পারেন। যেকোনো একটি ফ্রেমে ট্যাপ করে আপনার ছবি দিয়ে তৈরি করে নিন:';
+            if (/(জন্মদিন|birthday|bday|জন্মদিনের)/i.test(query)) {
+                fallbackReply = isQueryBn
+                    ? 'জন্মদিনের শুভেচ্ছা জানানোর নান্দনিক ফ্রেম নিচে প্রস্তুত! যেকোনো একটি ফ্রেমে ট্যাপ করে আপনার ছবি ও তথ্য দিয়ে ডাউনলোড করে নিন:'
+                    : 'Celebrate birthdays with personalized greeting frames! Tap any frame below to upload your photo and customize:';
+            } else if (/(বিজয়|বিজয়|victory|১৬ ডিসেম্বর|স্বাধীনতা)/i.test(query)) {
+                fallbackReply = isQueryBn
+                    ? 'মহান বিজয় দিবস ও জাতীয় উৎসবের জন্য লাল-সবুজের নান্দনিক ফ্রেম নিচে প্রস্তুত! যেকোনো একটি সিলেক্ট করে আপনার ছবি যুক্ত করুন:'
+                    : 'Honoring Victory Day! Pick a national commemorative frame below to add your photo and celebrate:';
+            } else if (/(মাহফিল|নোটিশ|পোস্টার|ওয়াজ|notice|poster|mahfil)/i.test(query)) {
+                fallbackReply = isQueryBn
+                    ? 'মাহফিল ও বিশেষ অনুষ্ঠানের অফিশিয়াল নোটিশ পোস্টার ফ্রেম নিচে রয়েছে! তারিখ, সময় ও আপনার ছবি দিয়ে পোস্টার তৈরি করে নিন:'
+                    : 'Official notice and event poster frames found! Customize with your details and photo below:';
+            } else if (/(ঈদ|eid)/i.test(query)) {
+                fallbackReply = isQueryBn
+                    ? 'পবিত্র ঈদের শুভেচ্ছা জানানোর ফ্রেম নিচে রয়েছে! আপনার পছন্দের ফ্রেমে ছবি বসিয়ে নিমেষে ডাউনলোড করে নিন:'
+                    : 'Celebrate Eid with personalized greeting frames! Tap below to add your photo:';
             } else {
-                fallbackReply = fallbackFrames.length > 0
-                    ? `Here are ${fallbackFrames.length} great frames for you! Tap any frame below to upload your photo and customize:`
-                    : 'Here are popular frames for you. Tap any frame below to upload your photo and get started:';
+                if (isQueryBn) {
+                    fallbackReply = fallbackFrames.length > 0
+                        ? `আপনার বর্ণনার সাথে মিল রেখে ${fallbackFrames.length}টি চমৎকার ফ্রেম পেয়েছি! নিচে যেকোনো একটি ফ্রেমে ট্যাপ করে আপনার ছবি দিয়ে তৈরি করে নিন:`
+                        : 'আপনার পছন্দের ফ্রেম তৈরির জন্য নিচে জনপ্রিয় ফ্রেমগুলো সাজিয়ে দেওয়া হলো। যেকোনো একটি বেছে নিয়ে ছবি আপলোড করতে পারেন:';
+                } else {
+                    fallbackReply = fallbackFrames.length > 0
+                        ? `Here are ${fallbackFrames.length} great frames for you! Tap any frame below to upload your photo and customize:`
+                        : 'Here are popular frames for you. Tap any frame below to upload your photo and get started:';
+                }
             }
 
             setMessages(prev => [

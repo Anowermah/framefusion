@@ -316,6 +316,31 @@ export default function AiFrameMiniStudio({
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
+
+                // Asynchronously record generation with thumbnail
+                if (campaign?.id) {
+                    try {
+                        const thumbCanvas = document.createElement('canvas');
+                        renderToCanvas(thumbCanvas, 400, 400);
+                        const thumbData = thumbCanvas.toDataURL('image/jpeg', 0.85);
+
+                        fetch(`/campaigns/${campaign.id}/generate`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as any)?.content || '',
+                            },
+                            body: JSON.stringify({
+                                share_to_showcase: true,
+                                supporter_name: customName || 'Anonymous Supporter',
+                                framed_photo_base64: thumbData,
+                            }),
+                        }).catch(console.warn);
+                    } catch (e) {
+                        console.warn('Showcase thumb export error:', e);
+                    }
+                }
             } catch (err) {
                 console.error('Export failed:', err);
                 alert(language === 'bn' ? 'ডাউনলোড করতে সমস্যা হয়েছে।' : 'Failed to download frame.');

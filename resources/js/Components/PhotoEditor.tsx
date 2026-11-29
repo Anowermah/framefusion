@@ -135,7 +135,9 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const [isDownloading, setIsDownloading] = useState(false);
     const [showSuccessModal, setShowSuccessModal] = useState(false);
     const [downloadedImageUrl, setDownloadedImageUrl] = useState<string | null>(null);
-    const [shareToGallery, setShareToGallery] = useState(false);
+    const [shareToGallery, setShareToGallery] = useState(true);
+    const [supporterName, setSupporterName] = useState((usePage().props as any)?.auth?.user?.name || '');
+    const [showcaseSubmittedStatus, setShowcaseSubmittedStatus] = useState<string | null>(null);
 
     // Tab view for mobile sidebar
     const [activeTab, setActiveTab] = useState<'transform' | 'text' | 'event' | 'filters' | 'export'>(
@@ -817,18 +819,46 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                     colors: ['#635BFF', '#8B5CF6', '#FF6B8A', '#10B981', '#F59E0B'],
                 });
 
-                // Post supporter count increment to backend
+                // Generate lightweight 400x400 thumbnail for community showcase if opted in
+                let thumbBase64: string | null = null;
+                if (shareToGallery) {
+                    try {
+                        const thumbCanvas = document.createElement('canvas');
+                        thumbCanvas.width = 400;
+                        thumbCanvas.height = Math.round(400 * (exportCanvas.height / exportCanvas.width));
+                        const tCtx = thumbCanvas.getContext('2d');
+                        if (tCtx) {
+                            tCtx.drawImage(exportCanvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
+                            thumbBase64 = thumbCanvas.toDataURL('image/jpeg', 0.85);
+                        }
+                    } catch (e) {
+                        console.warn('Thumbnail generation failed:', e);
+                    }
+                }
+
+                // Post supporter record & showcase thumbnail to backend
                 fetch(`/campaigns/${campaign.id}/generate`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
+                        'Accept': 'application/json',
                         'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as any)?.content || '',
                     },
                     body: JSON.stringify({
                         format: exportFormat,
                         quality: exportQuality,
+                        share_to_showcase: shareToGallery,
+                        supporter_name: supporterName,
+                        framed_photo_base64: thumbBase64,
                     }),
-                });
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data?.showcase_status) {
+                        setShowcaseSubmittedStatus(data.showcase_status);
+                    }
+                })
+                .catch(console.warn);
 
                 setIsDownloading(false);
                 setShowSuccessModal(true);
@@ -1801,6 +1831,45 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                         </button>
                                     </div>
                                 </div>
+
+                                {/* Community Showcase Opt-In Card */}
+                                <div className="p-3.5 bg-gradient-to-br from-purple-50/80 to-indigo-50/80 border border-purple-200/80 rounded-2xl space-y-2.5">
+                                    <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={shareToGallery}
+                                            onChange={(e) => setShareToGallery(e.target.checked)}
+                                            className="mt-0.5 rounded text-purple-600 focus:ring-purple-500 w-4 h-4 cursor-pointer"
+                                        />
+                                        <div className="flex-1 text-left">
+                                            <span className="text-xs font-bold text-purple-950 flex items-center gap-1.5">
+                                                <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+                                                {language === 'bn' ? 'কমিউনিটি ওয়াল-এ ছবি যুক্ত করুন' : 'Showcase on Community Wall'}
+                                            </span>
+                                            <p className="text-[11px] text-purple-700 leading-snug mt-0.5">
+                                                {language === 'bn'
+                                                    ? 'আপনার ফ্রেমযুক্ত ছবিটি সাইটের সাম্প্রতিক ব্যবহারকারীদের তালিকায় যুক্ত হবে এবং অন্যদের অংশ নিতে উৎসাহিত করবে।'
+                                                    : 'Display your framed photo on the community supporter wall to inspire others!'}
+                                            </p>
+                                        </div>
+                                    </label>
+
+                                    {shareToGallery && (
+                                        <div className="pt-2 border-t border-purple-200/60">
+                                            <label className="text-[11px] font-semibold text-purple-900 block mb-1">
+                                                {language === 'bn' ? 'আপনার নাম (ঐচ্ছিক):' : 'Your Name (Optional):'}
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={supporterName}
+                                                onChange={(e) => setSupporterName(e.target.value)}
+                                                placeholder={language === 'bn' ? 'যেমন: তানভীর আহমেদ' : 'e.g. Tanvir Ahmed'}
+                                                className="w-full px-3 py-1.5 text-xs rounded-xl border border-purple-200 bg-white text-slate-800 focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
+                                                maxLength={50}
+                                            />
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         )}
                     </div>
@@ -2042,6 +2111,18 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                         {downloadedImageUrl && (
                             <div className="w-48 h-48 mx-auto rounded-2xl overflow-hidden border-2 border-gray-100 shadow-md">
                                 <img src={downloadedImageUrl} alt="Generated" className="w-full h-full object-contain" />
+                            </div>
+                        )}
+
+                        {/* Community Showcase Badge */}
+                        {shareToGallery && (
+                            <div className="p-3 bg-purple-50 border border-purple-200 rounded-2xl flex items-center gap-2.5 text-left">
+                                <Sparkles className="w-5 h-5 text-purple-600 shrink-0" />
+                                <p className="text-xs text-purple-900 font-medium leading-relaxed">
+                                    {showcaseSubmittedStatus === 'pending'
+                                        ? (language === 'bn' ? '⏳ আপনার ছবিটি পর্যালোচনার জন্য জমা হয়েছে। ক্রিয়েটর অনুমোদন করলে সাইটে প্রদর্শিত হবে।' : '⏳ Your photo is submitted for review and will appear once approved.')
+                                        : (language === 'bn' ? '✨ ধন্যবাদ! আপনার ছবি সফলভাবে কমিউনিটি ওয়াল-এ যুক্ত হয়েছে।' : '✨ Thank you! Your photo is now featured on the community wall.')}
+                                </p>
                             </div>
                         )}
 

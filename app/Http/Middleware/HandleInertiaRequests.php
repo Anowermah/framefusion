@@ -39,6 +39,22 @@ class HandleInertiaRequests extends Middleware
                 'error' => fn () => $request->session()->get('error'),
             ],
             'platform_settings' => fn () => \App\Models\PlatformSetting::allKeyMap(),
+            'active_campaigns_pool' => function () {
+                try {
+                    return \Illuminate\Support\Facades\Cache::remember(
+                        'active_campaigns_pool',
+                        300,
+                        fn () => \App\Models\Campaign::where('status', 'published')
+                            ->select('id', 'title', 'title_bn', 'slug', 'frame_url', 'thumbnail_url', 'category_id', 'supporters_count', 'tags')
+                            ->with(['category:id,name,name_bn,slug'])
+                            ->orderByDesc('supporters_count')
+                            ->take(8)
+                            ->get()
+                    );
+                } catch (\Throwable $e) {
+                    return [];
+                }
+            },
         ];
     }
 }

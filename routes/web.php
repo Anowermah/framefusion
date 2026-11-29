@@ -164,6 +164,9 @@ Route::options('/storage/{path}', function () {
 
 // Campaign Actions (Guest & User)
 Route::post('/campaigns/{id}/generate', [CampaignController::class, 'generate'])->name('campaigns.generate');
+Route::post('/campaigns/{id}/supporters/{supporterId}/like', [CampaignController::class, 'likeSupporter'])->name('campaigns.supporters.like');
+Route::post('/campaigns/{id}/supporters/{supporterId}/status', [CampaignController::class, 'updateSupporterStatus'])->name('campaigns.supporters.status')->middleware('auth');
+Route::delete('/campaigns/{id}/supporters/{supporterId}', [CampaignController::class, 'deleteSupporter'])->name('campaigns.supporters.delete')->middleware('auth');
 Route::post('/campaigns/{id}/save', [CampaignController::class, 'toggleSave'])->name('campaigns.save');
 Route::post('/campaigns/{id}/report', [CampaignController::class, 'report'])->name('campaigns.report');
 

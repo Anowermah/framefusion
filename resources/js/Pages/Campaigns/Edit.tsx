@@ -4,7 +4,7 @@ import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
 import { 
     Layers, Image as ImageIcon, FileText, Sliders, 
-    Upload, ArrowLeft, CheckCircle2, AlertCircle, Save 
+    Upload, ArrowLeft, CheckCircle2, AlertCircle, Save, Sparkles 
 } from 'lucide-react';
 import SlotConfigurator, { DEFAULT_SLOTS_CONFIG, SlotsConfig } from '@/Components/SlotConfigurator';
 
@@ -30,6 +30,8 @@ interface CampaignEditProps {
         caption_template?: string;
         action_link_url?: string;
         action_link_text?: string;
+        enable_showcase?: boolean;
+        showcase_mode?: string;
         slots_config?: any;
         visibility: 'public' | 'unlisted' | 'private';
         status: 'published' | 'draft';
@@ -59,6 +61,8 @@ export default function Edit({ campaign, categories }: CampaignEditProps) {
     const [captionTemplate, setCaptionTemplate] = useState(campaign.caption_template || '');
     const [actionLinkUrl, setActionLinkUrl] = useState(campaign.action_link_url || '');
     const [actionLinkText, setActionLinkText] = useState(campaign.action_link_text || '');
+    const [enableShowcase, setEnableShowcase] = useState(campaign.enable_showcase !== false);
+    const [showcaseMode, setShowcaseMode] = useState<'instant' | 'approval'>((campaign.showcase_mode as any) || 'instant');
     const [visibility, setVisibility] = useState<'public' | 'unlisted' | 'private'>(campaign.visibility || 'public');
     const [status, setStatus] = useState<'published' | 'draft'>(campaign.status || 'published');
     const [campaignType, setCampaignType] = useState<string>(campaign.campaign_type || 'frame');
@@ -129,6 +133,8 @@ export default function Edit({ campaign, categories }: CampaignEditProps) {
         formData.append('action_link_url', actionLinkUrl);
         formData.append('action_link_text', actionLinkText);
         formData.append('visibility', visibility);
+        formData.append('enable_showcase', enableShowcase ? '1' : '0');
+        formData.append('showcase_mode', showcaseMode);
         formData.append('status', status);
         formData.append('aspect_ratio', aspectRatio);
         formData.append('default_zoom', String(defaultZoom));
@@ -369,6 +375,77 @@ export default function Edit({ campaign, categories }: CampaignEditProps) {
                                     />
                                 </div>
                             </div>
+                        </div>
+
+                        {/* Community Supporters Showcase Settings */}
+                        <div className="p-4 sm:p-5 bg-gradient-to-br from-purple-50/70 to-indigo-50/70 rounded-2xl border border-purple-200/80 space-y-4">
+                            <div className="flex items-start justify-between gap-3">
+                                <div>
+                                    <div className="text-xs font-bold text-purple-950 flex items-center gap-1.5">
+                                        <Sparkles className="w-4 h-4 text-amber-500 fill-amber-400" />
+                                        <span>{language === 'bn' ? 'কমিউনিটি ওয়াল ও সাপোর্টার শোকেস' : 'Community Wall & Supporter Showcase'}</span>
+                                    </div>
+                                    <p className="text-[11px] text-purple-700 mt-0.5">
+                                        {language === 'bn' 
+                                            ? 'ব্যবহারকারীদের ফ্রেমযুক্ত ছবি ক্যাম্পেইন পেজে শোকেস হিসেবে প্রদর্শিত হবে, যা ভাইরাল অংশগ্রহণ বাড়ায়।'
+                                            : 'Display supporter framed photos on the campaign wall to boost social proof and engagement.'}
+                                    </p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                                    <input 
+                                        type="checkbox" 
+                                        checked={enableShowcase} 
+                                        onChange={(e) => setEnableShowcase(e.target.checked)} 
+                                        className="sr-only peer" 
+                                    />
+                                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
+                                </label>
+                            </div>
+
+                            {enableShowcase && (
+                                <div className="pt-3 border-t border-purple-200/70 space-y-2">
+                                    <label className="text-xs font-bold text-purple-900 block">
+                                        {language === 'bn' ? 'প্রকাশনার ধরণ (Moderation Mode):' : 'Publishing Mode:'}
+                                    </label>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowcaseMode('instant')}
+                                            className={`p-3 rounded-xl border text-left transition-all ${
+                                                showcaseMode === 'instant'
+                                                    ? 'border-purple-600 bg-white text-purple-900 shadow-xs'
+                                                    : 'border-purple-200/60 bg-white/60 text-slate-700 hover:bg-white'
+                                            }`}
+                                        >
+                                            <div className="font-bold text-xs flex items-center justify-between">
+                                                <span>{language === 'bn' ? '১. সরাসরি প্রকাশ (Instant)' : '1. Instant Publish'}</span>
+                                                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-extrabold">{language === 'bn' ? 'রিকমেন্ডেড' : 'Recommended'}</span>
+                                            </div>
+                                            <p className="text-[10px] text-slate-500 mt-1">
+                                                {language === 'bn' ? 'ডাউনলোড করলেই সরাসরি ছবি যুক্ত হবে (প্রয়োজনে আপনি যেকোনো সময় হাইড বা ডিলিট করতে পারবেন)' : 'Photos appear immediately on download. You can hide or delete anytime.'}
+                                            </p>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowcaseMode('approval')}
+                                            className={`p-3 rounded-xl border text-left transition-all ${
+                                                showcaseMode === 'approval'
+                                                    ? 'border-purple-600 bg-white text-purple-900 shadow-xs'
+                                                    : 'border-purple-200/60 bg-white/60 text-slate-700 hover:bg-white'
+                                            }`}
+                                        >
+                                            <div className="font-bold text-xs flex items-center justify-between">
+                                                <span>{language === 'bn' ? '২. অনুমোদন সাপেক্ষ (Approval)' : '2. Require Approval'}</span>
+                                                <span className="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-extrabold">{language === 'bn' ? 'মডারেটেড' : 'Moderated'}</span>
+                                            </div>
+                                            <p className="text-[10px] text-slate-500 mt-1">
+                                                {language === 'bn' ? 'ছবি পেন্ডিং থাকবে, আপনি ড্যাশবোর্ড থেকে Approve করলে তবেই প্রকাশ পাবে' : 'Photos are held in queue until you approve them from dashboard.'}
+                                            </p>
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
 

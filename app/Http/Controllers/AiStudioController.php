@@ -206,7 +206,7 @@ class AiStudioController extends Controller
 
             $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={$apiKey}";
 
-            $response = Http::timeout(5)
+            $response = Http::timeout(3.5)
                 ->withoutVerifying()
                 ->post($url, [
                     'contents' => [

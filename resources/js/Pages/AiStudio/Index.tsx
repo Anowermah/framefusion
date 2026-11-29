@@ -124,9 +124,29 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
         } catch (e) {
             console.warn('AiStudio chat API fallback:', e);
             const fallbackList = (featuredCampaigns || []).slice(0, 4);
-            const fallbackReply = isQueryBn
-                ? 'আপনার জন্য আকর্ষণীয় কিছু ফ্রেম নিচে সাজিয়ে দেওয়া হলো! যেকোনো একটি ফ্রেমে ট্যাপ করে ছবি আপলোড করে নিন:'
-                : 'Here are popular frames for you! Tap any frame below to upload your photo and customize:';
+
+            let fallbackReply = '';
+            if (/(জন্মদিন|birthday|bday|জন্মদিনের)/i.test(query)) {
+                fallbackReply = isQueryBn
+                    ? 'জন্মদিনের শুভেচ্ছা জানানোর নান্দনিক ফ্রেম নিচে প্রস্তুত! যেকোনো একটি ফ্রেমে ট্যাপ করে আপনার ছবি ও তথ্য দিয়ে ডাউনলোড করে নিন:'
+                    : 'Celebrate birthdays with personalized greeting frames! Tap any frame below to upload your photo and customize:';
+            } else if (/(বিজয়|বিজয়|victory|১৬ ডিসেম্বর|স্বাধীনতা)/i.test(query)) {
+                fallbackReply = isQueryBn
+                    ? 'মহান বিজয় দিবস ও জাতীয় উৎসবের জন্য লাল-সবুজের নান্দনিক ফ্রেম নিচে প্রস্তুত! যেকোনো একটি সিলেক্ট করে আপনার ছবি যুক্ত করুন:'
+                    : 'Honoring Victory Day! Pick a national commemorative frame below to add your photo and celebrate:';
+            } else if (/(মাহফিল|নোটিশ|পোস্টার|ওয়াজ|notice|poster|mahfil)/i.test(query)) {
+                fallbackReply = isQueryBn
+                    ? 'মাহফিল ও বিশেষ অনুষ্ঠানের অফিশিয়াল নোটিশ পোস্টার ফ্রেম নিচে রয়েছে! তারিখ, সময় ও আপনার ছবি দিয়ে পোস্টার তৈরি করে নিন:'
+                    : 'Official notice and event poster frames found! Customize with your details and photo below:';
+            } else if (/(ঈদ|eid)/i.test(query)) {
+                fallbackReply = isQueryBn
+                    ? 'পবিত্র ঈদের শুভেচ্ছা জানানোর ফ্রেম নিচে রয়েছে! আপনার পছন্দের ফ্রেমে ছবি বসিয়ে নিমেষে ডাউনলোড করে নিন:'
+                    : 'Celebrate Eid with personalized greeting frames! Tap below to add your photo:';
+            } else {
+                fallbackReply = isQueryBn
+                    ? 'আপনার বর্ণনার সাথে মিল রেখে আকর্ষণীয় কিছু ফ্রেম নিচে সাজিয়ে দেওয়া হলো! যেকোনো একটি ফ্রেমে ট্যাপ করে ছবি আপলোড করে নিন:'
+                    : 'Here are popular frames for you! Tap any frame below to upload your photo and customize:';
+            }
 
             setMessages(prev => [
                 ...prev,

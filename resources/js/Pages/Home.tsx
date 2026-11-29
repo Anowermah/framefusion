@@ -8,7 +8,8 @@ import {
     Search, Sparkles, Flame, Star, ArrowRight,
     Upload, Sliders, Download, CheckCircle, Shield,
     Users, HeartHandshake, Flag, GraduationCap, Cpu,
-    Trophy, Briefcase, ChevronRight, Compass
+    Trophy, Briefcase, ChevronRight, Compass, Heart,
+    Camera, User
 } from 'lucide-react';
 
 interface CategoryData {
@@ -20,12 +21,23 @@ interface CategoryData {
     campaigns_count?: number;
 }
 
+export interface CommunitySupporterItem {
+    id: number;
+    supporter_name: string;
+    photo_url: string;
+    likes_count: number;
+    campaign_title: string;
+    campaign_slug: string;
+    time_ago: string;
+}
+
 interface HomeProps {
     categories: CategoryData[];
     trendingCampaigns: CampaignData[];
     featuredCampaigns: CampaignData[];
     recentCampaigns: CampaignData[];
     heroSlides?: HeroSlideData[];
+    communitySupporters?: CommunitySupporterItem[];
     stats: {
         totalSupporters: number;
         totalCampaigns: number;
@@ -38,6 +50,7 @@ export default function Home({
     featuredCampaigns = [],
     recentCampaigns = [],
     heroSlides = [],
+    communitySupporters = [],
     stats,
 }: HomeProps) {
     const { platform_settings } = usePage().props as any;
@@ -466,6 +479,76 @@ export default function Home({
                     ))}
                 </div>
             </section>
+
+            {/* LIVE COMMUNITY SUPPORTERS SHOWCASE */}
+            {communitySupporters && communitySupporters.length > 0 && (
+                <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+                    <div className="p-6 sm:p-10 rounded-3xl bg-white border border-slate-200/80 shadow-card space-y-6">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <span className="p-1.5 rounded-xl bg-purple-50 text-purple-600">
+                                        <Sparkles className="w-5 h-5 text-amber-500 fill-amber-400" />
+                                    </span>
+                                    <h2 className="text-xl sm:text-2xl font-black text-gray-900">
+                                        {language === 'bn' ? 'লাইভ কমিউনিটি ফিড — সাম্প্রতিক ফ্রেম ব্যবহারকারী' : 'Live Community Wall — Recent Supporters'}
+                                    </h2>
+                                </div>
+                                <p className="text-xs text-gray-500 mt-1">
+                                    {language === 'bn' 
+                                        ? 'সারা দেশের ব্যবহারকারীরা বিভিন্ন ক্যাম্পেইনে যুক্ত হয়ে নিজেদের ছবি ফ্রেম করছেন' 
+                                        : 'Real-time showcase of users personalizing campaign photo frames nationwide'}
+                                </p>
+                            </div>
+
+                            <Link 
+                                href="/explore" 
+                                className="px-4 py-2 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 self-start sm:self-auto"
+                            >
+                                <Camera className="w-4 h-4 text-purple-600" />
+                                <span>{language === 'bn' ? 'সব ক্যাম্পেইন দেখুন' : 'Explore All Frames'}</span>
+                                <ChevronRight className="w-3.5 h-3.5" />
+                            </Link>
+                        </div>
+
+                        {/* Supporter Cards Grid / Ribbon */}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4">
+                            {communitySupporters.map((supporter) => (
+                                <Link
+                                    key={supporter.id}
+                                    href={`/campaigns/${supporter.campaign_slug}`}
+                                    className="group rounded-2xl border border-slate-200/80 overflow-hidden bg-white hover:border-purple-300 hover:shadow-lg transition-all flex flex-col justify-between"
+                                >
+                                    <div className="w-full aspect-square overflow-hidden bg-slate-50 relative">
+                                        <img 
+                                            src={supporter.photo_url} 
+                                            alt={supporter.supporter_name} 
+                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                            loading="lazy"
+                                        />
+                                        <div className="absolute top-1.5 right-1.5 bg-black/50 backdrop-blur-xs text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
+                                            <Heart className="w-2.5 h-2.5 fill-rose-400 text-rose-400" />
+                                            <span>{supporter.likes_count}</span>
+                                        </div>
+                                    </div>
+                                    <div className="p-2 sm:p-2.5 bg-white border-t border-slate-100 space-y-0.5">
+                                        <div className="font-bold text-[11px] sm:text-xs text-slate-800 truncate flex items-center gap-1">
+                                            <User className="w-3 h-3 text-purple-600 shrink-0" />
+                                            <span className="truncate">{supporter.supporter_name}</span>
+                                        </div>
+                                        <div className="text-[10px] text-purple-600 font-semibold truncate">
+                                            {supporter.campaign_title}
+                                        </div>
+                                        <div className="text-[9px] text-slate-400">
+                                            {supporter.time_ago}
+                                        </div>
+                                    </div>
+                                </Link>
+                            ))}
+                        </div>
+                    </div>
+                </section>
+            )}
 
             {/* CTA SECTION FOR CREATORS */}
             <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">

@@ -53,12 +53,43 @@ class HomeController extends Controller
             $heroSlides = collect([]);
         }
 
+        // Community Showcase Supporters for Homepage Live Feed
+        $communitySupporters = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('campaign_supporters')) {
+            try {
+                $communitySupporters = CampaignSupporter::where('status', 'published')
+                    ->whereNotNull('photo_url')
+                    ->where('photo_url', '!=', '')
+                    ->with(['campaign:id,title,title_bn,slug,thumbnail_url,frame_url'])
+                    ->whereHas('campaign', function ($q) {
+                        $q->where('status', 'published');
+                    })
+                    ->latest()
+                    ->take(12)
+                    ->get()
+                    ->map(function ($s) {
+                        return [
+                            'id' => $s->id,
+                            'supporter_name' => $s->supporter_name ?: 'Anonymous Supporter',
+                            'photo_url' => $s->photo_url,
+                            'likes_count' => (int) ($s->likes_count ?? 0),
+                            'campaign_title' => $s->campaign ? ($s->campaign->title_bn ?: $s->campaign->title) : 'Campaign',
+                            'campaign_slug' => $s->campaign ? $s->campaign->slug : '',
+                            'time_ago' => $s->created_at ? $s->created_at->diffForHumans() : 'Recently',
+                        ];
+                    });
+            } catch (\Throwable $e) {
+                $communitySupporters = [];
+            }
+        }
+
         return Inertia::render('Home', [
             'categories' => $categories,
             'trendingCampaigns' => $trendingCampaigns,
             'featuredCampaigns' => $featuredCampaigns,
             'recentCampaigns' => $recentCampaigns,
             'heroSlides' => $heroSlides,
+            'communitySupporters' => $communitySupporters,
             'stats' => [
                 'totalSupporters' => $totalSupporters,
                 'totalCampaigns' => $totalCampaigns,

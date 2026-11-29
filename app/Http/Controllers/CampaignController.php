@@ -142,6 +142,49 @@ class CampaignController extends Controller
             ->take(3)
             ->get();
 
+        // Community Showcase Supporters
+        $showcaseSupporters = [];
+        $pendingSupporters = [];
+        if (Schema::hasTable('campaign_supporters')) {
+            $showcaseSupporters = CampaignSupporter::where('campaign_id', $campaign->id)
+                ->where('status', 'published')
+                ->whereNotNull('photo_url')
+                ->where('photo_url', '!=', '')
+                ->latest()
+                ->take(30)
+                ->get()
+                ->map(function ($s) {
+                    return [
+                        'id' => $s->id,
+                        'supporter_name' => $s->supporter_name ?: 'Anonymous Supporter',
+                        'photo_url' => $s->photo_url,
+                        'likes_count' => (int) ($s->likes_count ?? 0),
+                        'is_featured' => (bool) ($s->is_featured ?? false),
+                        'time_ago' => $s->created_at ? $s->created_at->diffForHumans() : 'Recently',
+                    ];
+                });
+
+            // Creator or Admin can review pending photos
+            $isAuthorizedManager = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->role === 'admin');
+            if ($isAuthorizedManager) {
+                $pendingSupporters = CampaignSupporter::where('campaign_id', $campaign->id)
+                    ->where('status', 'pending')
+                    ->whereNotNull('photo_url')
+                    ->where('photo_url', '!=', '')
+                    ->latest()
+                    ->take(20)
+                    ->get()
+                    ->map(function ($s) {
+                        return [
+                            'id' => $s->id,
+                            'supporter_name' => $s->supporter_name ?: 'Anonymous Supporter',
+                            'photo_url' => $s->photo_url,
+                            'time_ago' => $s->created_at ? $s->created_at->diffForHumans() : 'Recently',
+                        ];
+                    });
+            }
+        }
+
         $ogImageUrl = route('campaigns.og-image', $campaign->slug);
         $directFrameUrl = !empty($campaign->frame_url) ? url($campaign->frame_url) : (!empty($campaign->thumbnail_url) ? url($campaign->thumbnail_url) : null);
 
@@ -152,6 +195,9 @@ class CampaignController extends Controller
                 'direct_frame_url' => $directFrameUrl,
                 'canonical_url' => route('campaigns.show', $campaign->slug),
             ]),
+            'showcaseSupporters' => $showcaseSupporters,
+            'pendingSupporters' => $pendingSupporters,
+            'canManageShowcase' => Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->role === 'admin'),
             'relatedCampaigns' => $relatedCampaigns,
         ]);
     }
@@ -325,18 +371,77 @@ class CampaignController extends Controller
     }
 
     /**
-     * Record Photo Generation (Supports Guests & Users)
+     * Record Photo Generation (Supports Guests & Users with Showcase Upload)
      */
     public function generate(Request $request, int $id)
     {
         $campaign = Campaign::findOrFail($id);
         $campaign->increment('supporters_count');
 
+        $supporterName = trim($request->input('supporter_name', ''));
+        if (empty($supporterName)) {
+            $supporterName = trim($request->input('name', ''));
+        }
+        if (empty($supporterName)) {
+            $supporterName = Auth::check() ? Auth::user()->name : 'Anonymous Supporter';
+        }
+
+        $photoUrl = null;
+        $status = ($campaign->showcase_mode === 'approval') ? 'pending' : 'published';
+        $shareToShowcase = $request->boolean('share_to_showcase', false);
+
+        if ($shareToShowcase && Schema::hasTable('campaign_supporters')) {
+            // Handle uploaded file or base64 data
+            if ($request->hasFile('framed_photo')) {
+                $file = $request->file('framed_photo');
+                $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+                $file->storeAs('supporters', $filename, 'public');
+
+                $storedPath = storage_path('app/public/supporters/' . $filename);
+                $pubDir = public_path('storage/supporters');
+                if (!file_exists($pubDir)) {
+                    @mkdir($pubDir, 0755, true);
+                }
+                if (file_exists($storedPath)) {
+                    @copy($storedPath, $pubDir . '/' . $filename);
+                }
+                $photoUrl = '/storage/supporters/' . $filename;
+            } elseif ($request->filled('framed_photo_base64')) {
+                $base64 = $request->input('framed_photo_base64');
+                if (preg_match('/^data:image\/(\w+);base64,/', $base64, $type)) {
+                    $base64Data = substr($base64, strpos($base64, ',') + 1);
+                    $decoded = base64_decode($base64Data);
+                    if ($decoded) {
+                        $ext = strtolower($type[1]);
+                        if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp'])) {
+                            $ext = 'jpg';
+                        }
+                        $filename = time() . '_' . uniqid() . '.' . $ext;
+                        $pubDir = public_path('storage/supporters');
+                        $storageDir = storage_path('app/public/supporters');
+                        if (!file_exists($storageDir)) {
+                            @mkdir($storageDir, 0755, true);
+                        }
+                        if (!file_exists($pubDir)) {
+                            @mkdir($pubDir, 0755, true);
+                        }
+                        file_put_contents($storageDir . '/' . $filename, $decoded);
+                        file_put_contents($pubDir . '/' . $filename, $decoded);
+                        $photoUrl = '/storage/supporters/' . $filename;
+                    }
+                }
+            }
+        }
+
+        $supporter = null;
         if (Schema::hasTable('campaign_supporters')) {
-            CampaignSupporter::create([
+            $supporter = CampaignSupporter::create([
                 'campaign_id' => $campaign->id,
                 'user_id' => Auth::id(),
-                'supporter_name' => Auth::check() ? Auth::user()->name : 'Anonymous Supporter',
+                'supporter_name' => $supporterName,
+                'photo_url' => $photoUrl,
+                'status' => $photoUrl ? $status : 'published',
+                'likes_count' => 0,
             ]);
         }
 
@@ -344,15 +449,98 @@ class CampaignController extends Controller
             GeneratedPhoto::create([
                 'user_id' => Auth::id(),
                 'campaign_id' => $campaign->id,
-                'image_url' => $campaign->frame_url,
+                'image_url' => $photoUrl ?: $campaign->frame_url,
                 'format' => $request->input('format', 'png'),
                 'quality' => $request->input('quality', 'standard'),
             ]);
         }
 
+        $message = 'ফ্রেম সফলভাবে ডাউনলোড হয়েছে!';
+        if ($shareToShowcase && $photoUrl) {
+            $message = ($status === 'pending')
+                ? 'আপনার ছবিটি পর্যালোচনার জন্য জমা হয়েছে। ক্রিয়েটর অনুমোদন করলে সাইটে প্রদর্শিত হবে।'
+                : 'আপনার ফ্রেমযুক্ত ছবিটি সফলভাবে কমিউনিটি শোকেসে যুক্ত হয়েছে!';
+        }
+
         return response()->json([
             'success' => true,
             'supporters_count' => $campaign->supporters_count,
+            'showcase_status' => $status,
+            'supporter' => $supporter,
+            'message' => $message,
+        ]);
+    }
+
+    /**
+     * Like a supporter showcase photo
+     */
+    public function likeSupporter(Request $request, int $id, int $supporterId)
+    {
+        if (!Schema::hasTable('campaign_supporters')) {
+            return response()->json(['success' => false, 'message' => 'Table not found']);
+        }
+
+        $supporter = CampaignSupporter::where('campaign_id', $id)->findOrFail($supporterId);
+        $supporter->increment('likes_count');
+
+        return response()->json([
+            'success' => true,
+            'likes_count' => $supporter->likes_count,
+        ]);
+    }
+
+    /**
+     * Update supporter showcase status (Approve, Hide)
+     */
+    public function updateSupporterStatus(Request $request, int $id, int $supporterId)
+    {
+        $campaign = Campaign::findOrFail($id);
+        $isAuthorized = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->role === 'admin');
+
+        if (!$isAuthorized) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        $supporter = CampaignSupporter::where('campaign_id', $id)->findOrFail($supporterId);
+        $status = $request->input('status', 'published');
+
+        if (in_array($status, ['published', 'pending', 'hidden'])) {
+            $supporter->update(['status' => $status]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'status' => $supporter->status,
+            'message' => 'সাপোর্টার ছবির স্ট্যাটাস সফলভাবে আপডেট হয়েছে।',
+        ]);
+    }
+
+    /**
+     * Delete supporter showcase entry
+     */
+    public function deleteSupporter(Request $request, int $id, int $supporterId)
+    {
+        $campaign = Campaign::findOrFail($id);
+        $isAuthorized = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->role === 'admin');
+
+        if (!$isAuthorized) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        $supporter = CampaignSupporter::where('campaign_id', $id)->findOrFail($supporterId);
+        
+        // Remove image file if stored locally
+        if ($supporter->photo_url && str_starts_with($supporter->photo_url, '/storage/supporters/')) {
+            $filename = basename($supporter->photo_url);
+            @unlink(public_path('storage/supporters/' . $filename));
+            @unlink(storage_path('app/public/supporters/' . $filename));
+        }
+
+        $supporter->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'সাপোর্টার ছবিটি সফলভাবে মুছে ফেলা হয়েছে।',
         ]);
     }
 
@@ -473,6 +661,12 @@ class CampaignController extends Controller
         }
         if (Schema::hasColumn('campaigns', 'action_link_text')) {
             $campaignData['action_link_text'] = $request->action_link_text;
+        }
+        if (Schema::hasColumn('campaigns', 'enable_showcase')) {
+            $campaignData['enable_showcase'] = $request->boolean('enable_showcase', true);
+        }
+        if (Schema::hasColumn('campaigns', 'showcase_mode')) {
+            $campaignData['showcase_mode'] = in_array($request->input('showcase_mode'), ['instant', 'approval']) ? $request->input('showcase_mode') : 'instant';
         }
 
         $slotsConfig = null;
@@ -637,6 +831,12 @@ class CampaignController extends Controller
         }
         if (Schema::hasColumn('campaigns', 'action_link_text')) {
             $updateData['action_link_text'] = $request->action_link_text;
+        }
+        if (Schema::hasColumn('campaigns', 'enable_showcase')) {
+            $updateData['enable_showcase'] = $request->boolean('enable_showcase', true);
+        }
+        if (Schema::hasColumn('campaigns', 'showcase_mode')) {
+            $updateData['showcase_mode'] = in_array($request->input('showcase_mode'), ['instant', 'approval']) ? $request->input('showcase_mode') : 'instant';
         }
 
         $slotsConfig = null;

@@ -365,9 +365,18 @@ class AdminController extends Controller implements HasMiddleware
      */
     public function settings()
     {
+        try {
+            HeroSlide::ensureTableExists();
+            $heroSlides = \Illuminate\Support\Facades\Schema::hasTable('hero_slides')
+                ? HeroSlide::orderBy('order')->orderBy('id')->get()
+                : collect([]);
+        } catch (\Throwable $e) {
+            $heroSlides = collect([]);
+        }
+
         return Inertia::render('Admin/Settings', [
             'settings' => PlatformSetting::allKeyMap(),
-            'heroSlides' => HeroSlide::orderBy('order')->orderBy('id')->get(),
+            'heroSlides' => $heroSlides,
             'publishedCampaigns' => Campaign::where('status', 'published')
                 ->select('id', 'title', 'title_bn', 'slug', 'frame_url', 'thumbnail_url')
                 ->latest()
@@ -393,6 +402,8 @@ class AdminController extends Controller implements HasMiddleware
      */
     public function storeHeroSlide(Request $request)
     {
+        HeroSlide::ensureTableExists();
+
         $request->validate([
             'title' => 'required|string|max:255',
             'title_bn' => 'nullable|string|max:255',

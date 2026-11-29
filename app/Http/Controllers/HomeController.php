@@ -43,7 +43,15 @@ class HomeController extends Controller
         $totalSupporters = CampaignSupporter::count() + 54000;
         $totalCampaigns = Campaign::where('status', 'published')->count();
 
-        $heroSlides = HeroSlide::active()->get();
+        // Safe defensive loading for hero slides
+        try {
+            HeroSlide::ensureTableExists();
+            $heroSlides = \Illuminate\Support\Facades\Schema::hasTable('hero_slides')
+                ? HeroSlide::active()->get()
+                : collect([]);
+        } catch (\Throwable $e) {
+            $heroSlides = collect([]);
+        }
 
         return Inertia::render('Home', [
             'categories' => $categories,

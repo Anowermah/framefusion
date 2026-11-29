@@ -83,6 +83,8 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
         setInputValue('');
         setIsLoading(true);
 
+        const isQueryBn = /[\u0980-\u09FF]/.test(query) || language === 'bn';
+
         try {
             const res = await fetch('/api/ai/chat', {
                 method: 'POST',
@@ -104,6 +106,10 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
 
             const data = await res.json();
             if (data.success) {
+                const matched = (data.campaigns && data.campaigns.length > 0)
+                    ? data.campaigns
+                    : (featuredCampaigns || []).slice(0, 4);
+
                 setMessages(prev => [
                     ...prev,
                     {
@@ -111,18 +117,25 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                         sender: 'bot',
                         text: data.reply,
                         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                        campaigns: data.campaigns || [],
+                        campaigns: matched,
                     }
                 ]);
             }
         } catch (e) {
+            console.warn('AiStudio chat API fallback:', e);
+            const fallbackList = (featuredCampaigns || []).slice(0, 4);
+            const fallbackReply = isQueryBn
+                ? 'আপনার জন্য আকর্ষণীয় কিছু ফ্রেম নিচে সাজিয়ে দেওয়া হলো! যেকোনো একটি ফ্রেমে ট্যাপ করে ছবি আপলোড করে নিন:'
+                : 'Here are popular frames for you! Tap any frame below to upload your photo and customize:';
+
             setMessages(prev => [
                 ...prev,
                 {
-                    id: 'b-err-' + Date.now(),
+                    id: 'b-fallback-' + Date.now(),
                     sender: 'bot',
-                    text: language === 'bn' ? 'সংযোগ সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।' : 'Connection error. Please try again.',
+                    text: fallbackReply,
                     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    campaigns: fallbackList,
                 }
             ]);
         } finally {

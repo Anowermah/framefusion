@@ -114,6 +114,11 @@ class AppServiceProvider extends ServiceProvider
                 }
             } catch (\Throwable $e) {}
 
+            // Auto-heal missing hero_slides table
+            try {
+                \App\Models\HeroSlide::ensureTableExists();
+            } catch (\Throwable $e) {}
+
             // Auto-heal missing Twibbonize columns on campaigns table
             try {
                 if (Schema::hasTable('campaigns')) {

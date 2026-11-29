@@ -21,7 +21,7 @@ interface ChatMessage {
 }
 
 export default function AiChatWidget() {
-    const { platform_settings } = (usePage?.()?.props || {}) as any;
+    const { platform_settings, featuredCampaigns, trendingCampaigns, recentCampaigns } = (usePage?.()?.props || {}) as any;
     const { language, t } = useLanguage();
 
     const isEnabled = (platform_settings?.ai_assistant_enabled !== false) && 
@@ -84,6 +84,7 @@ export default function AiChatWidget() {
         if (!query || isLoading) return;
 
         const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const isQueryBn = /[\u0980-\u09FF]/.test(query) || language === 'bn';
 
         // Add user message
         const userMsg: ChatMessage = {
@@ -96,6 +97,22 @@ export default function AiChatWidget() {
         setMessages(prev => [...prev, userMsg]);
         setInputValue('');
         setIsLoading(true);
+
+        const availablePool = [
+            ...(Array.isArray(featuredCampaigns) ? featuredCampaigns : []),
+            ...(Array.isArray(trendingCampaigns) ? trendingCampaigns : []),
+            ...(Array.isArray(recentCampaigns) ? recentCampaigns : []),
+        ];
+
+        // Deduplicate pool
+        const uniquePool: any[] = [];
+        const seenIds = new Set();
+        for (const item of availablePool) {
+            if (item && item.id && !seenIds.has(item.id)) {
+                seenIds.add(item.id);
+                uniquePool.push(item);
+            }
+        }
 
         try {
             const res = await fetch('/api/ai/chat', {
@@ -119,27 +136,55 @@ export default function AiChatWidget() {
             const data = await res.json();
 
             if (data.success) {
+                // If backend returned campaigns, use them; otherwise use available pool
+                const matchedCampaigns = (data.campaigns && data.campaigns.length > 0)
+                    ? data.campaigns
+                    : uniquePool.slice(0, 4);
+
                 const botMsg: ChatMessage = {
                     id: 'bot-' + Date.now(),
                     sender: 'bot',
                     text: data.reply,
                     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                    campaigns: data.campaigns || [],
+                    campaigns: matchedCampaigns,
                 };
                 setMessages(prev => [...prev, botMsg]);
             } else {
                 throw new Error(data.message || 'Error occurred');
             }
         } catch (err) {
+            console.warn('AI Chat API fallback activated:', err);
+
+            // Filter in-memory pool for relevant keywords
+            const lowerQuery = query.toLowerCase();
+            const filtered = uniquePool.filter((c: any) => {
+                const title = (c.title || '').toLowerCase();
+                const titleBn = (c.title_bn || '').toLowerCase();
+                const tags = (c.tags || '').toLowerCase();
+                return title.includes(lowerQuery) || titleBn.includes(lowerQuery) || tags.includes(lowerQuery);
+            });
+
+            const fallbackFrames = filtered.length > 0 ? filtered.slice(0, 4) : uniquePool.slice(0, 4);
+
+            let fallbackReply = '';
+            if (isQueryBn) {
+                fallbackReply = fallbackFrames.length > 0
+                    ? `আপনার জন্য ${fallbackFrames.length}টি চমৎকার ফ্রেম নিচে সাজিয়ে দেওয়া হলো! যেকোনো একটি ফ্রেমে ট্যাপ করে ছবি আপলোড করে নিমেষে তৈরি করে নিন:`
+                    : 'আপনার জন্য জনপ্রিয় ফ্রেমগুলো নিচে দেখতে পারেন। যেকোনো একটি ফ্রেমে ট্যাপ করে আপনার ছবি দিয়ে তৈরি করে নিন:';
+            } else {
+                fallbackReply = fallbackFrames.length > 0
+                    ? `Here are ${fallbackFrames.length} great frames for you! Tap any frame below to upload your photo and customize:`
+                    : 'Here are popular frames for you. Tap any frame below to upload your photo and get started:';
+            }
+
             setMessages(prev => [
                 ...prev,
                 {
-                    id: 'bot-err-' + Date.now(),
+                    id: 'bot-fallback-' + Date.now(),
                     sender: 'bot',
-                    text: language === 'bn' 
-                        ? 'দুঃখিত, সংযোগে কিছুটা সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন বা নিচে দেওয়া ফ্রেমগুলো দেখতে পারেন।' 
-                        : 'Sorry, connection issue occurred. Please try again.',
+                    text: fallbackReply,
                     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    campaigns: fallbackFrames,
                 }
             ]);
         } finally {

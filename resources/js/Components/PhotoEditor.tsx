@@ -7,7 +7,7 @@ import {
     CheckCircle2, Share2, ArrowLeft, Eye, ShieldCheck,
     Type, Copy, Check, MessageCircle, Layers,
     Calendar, Clock, MapPin, User, Award, FileText,
-    Palette, Minus, Plus
+    Palette, Minus, Plus, X
 } from 'lucide-react';
 import { Link, usePage } from '@inertiajs/react';
 import { DEFAULT_SLOTS_CONFIG, SlotsConfig, getShapeBorderRadius } from './SlotConfigurator';
@@ -138,6 +138,17 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const [shareToGallery, setShareToGallery] = useState(true);
     const [supporterName, setSupporterName] = useState((usePage().props as any)?.auth?.user?.name || '');
     const [showcaseSubmittedStatus, setShowcaseSubmittedStatus] = useState<string | null>(null);
+
+    // Close modal on Escape key press
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && showSuccessModal) {
+                setShowSuccessModal(false);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [showSuccessModal]);
 
     // Tab view for mobile sidebar
     const [activeTab, setActiveTab] = useState<'transform' | 'text' | 'event' | 'filters' | 'export'>(
@@ -2145,114 +2156,154 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                 </div>
             </div>
 
-            {/* DOWNLOAD SUCCESS MODAL */}
+            {/* DOWNLOAD SUCCESS MODAL - Responsive, Never-clipped, Scrollable & Beautiful */}
             {showSuccessModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
-                    <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 text-center space-y-6 shadow-2xl animate-in zoom-in-95 duration-200">
-                        <div className="w-16 h-16 mx-auto bg-green-50 text-green-500 rounded-full flex items-center justify-center shadow-xs">
-                            <CheckCircle2 className="w-10 h-10" />
-                        </div>
+                <div 
+                    className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/75 backdrop-blur-sm p-3 sm:p-6 flex min-h-full items-center justify-center animate-in fade-in duration-200"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) setShowSuccessModal(false);
+                    }}
+                >
+                    <div 
+                        className="relative w-full max-w-md sm:max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden my-auto max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200"
+                        role="dialog"
+                        aria-modal="true"
+                    >
+                        {/* Modal Header */}
+                        <div className="relative pt-6 pb-3 px-6 text-center border-b border-slate-100 bg-gradient-to-b from-emerald-50/60 to-white shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setShowSuccessModal(false)}
+                                className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-all active:scale-90"
+                                title={language === 'bn' ? 'বন্ধ করুন' : 'Close'}
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
 
-                        <div>
-                            <h2 className="text-2xl font-black text-gray-900">{t('successTitle')}</h2>
-                            <p className="text-sm text-gray-500 mt-1">{t('successSubtitle')}</p>
-                        </div>
-
-                        {/* Preview of downloaded photo */}
-                        {downloadedImageUrl && (
-                            <div className="w-48 h-48 mx-auto rounded-2xl overflow-hidden border-2 border-gray-100 shadow-md">
-                                <img src={downloadedImageUrl} alt="Generated" className="w-full h-full object-contain" />
+                            <div className="w-14 h-14 mx-auto mb-2.5 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center shadow-xs ring-4 ring-emerald-50">
+                                <CheckCircle2 className="w-8 h-8 stroke-[2.5]" />
                             </div>
-                        )}
 
-                        {/* Community Showcase Badge */}
-                        {shareToGallery && (
-                            <div className="p-3 bg-purple-50 border border-purple-200 rounded-2xl flex items-center gap-2.5 text-left">
-                                <Sparkles className="w-5 h-5 text-purple-600 shrink-0" />
-                                <p className="text-xs text-purple-900 font-medium leading-relaxed">
-                                    {showcaseSubmittedStatus === 'pending'
-                                        ? (language === 'bn' ? '⏳ আপনার ছবিটি পর্যালোচনার জন্য জমা হয়েছে। ক্রিয়েটর অনুমোদন করলে সাইটে প্রদর্শিত হবে।' : '⏳ Your photo is submitted for review and will appear once approved.')
-                                        : (language === 'bn' ? '✨ ধন্যবাদ! আপনার ছবি সফলভাবে কমিউনিটি ওয়াল-এ যুক্ত হয়েছে।' : '✨ Thank you! Your photo is now featured on the community wall.')}
-                                </p>
-                            </div>
-                        )}
-
-                        {/* 1-Click Social Caption Box */}
-                        <div className="p-3.5 bg-violet-50/70 rounded-2xl border border-violet-100 text-left space-y-2">
-                            <div className="flex items-center justify-between">
-                                <span className="text-[11px] font-bold text-violet-900 flex items-center gap-1.5">
-                                    <MessageCircle className="w-3.5 h-3.5 text-violet-600" />
-                                    <span>{language === 'bn' ? 'পোস্ট করার ক্যাপশন' : 'Share with Caption'}</span>
-                                </span>
-                                <button
-                                    onClick={() => {
-                                        navigator.clipboard.writeText(studioCaption);
-                                        setCaptionCopied(true);
-                                        setTimeout(() => setCaptionCopied(false), 2500);
-                                    }}
-                                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
-                                        captionCopied ? 'bg-green-600 text-white' : 'bg-violet-600 text-white hover:bg-violet-700'
-                                    }`}
-                                >
-                                    {captionCopied ? (language === 'bn' ? 'কপিকৃত!' : 'Copied!') : (language === 'bn' ? 'কপি' : 'Copy')}
-                                </button>
-                            </div>
-                            <p className="text-[11px] text-slate-600 font-mono line-clamp-2 select-all">
-                                {studioCaption}
+                            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                                {language === 'bn' ? '🎉 আপনার ছবি প্রস্তুত!' : t('successTitle')}
+                            </h2>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-sm mx-auto">
+                                {language === 'bn' ? 'আপনার কাস্টমাইজড ফ্রেমযুক্ত ছবি সফলভাবে তৈরি ও ডাউনলোড হয়েছে।' : t('successSubtitle')}
                             </p>
                         </div>
 
-                        {/* Instant Social Share Buttons */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <button
-                                onClick={handleNativeShare}
-                                className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs shadow-md shadow-blue-500/20 active:scale-95 transition-all"
-                            >
-                                <Share2 className="w-4 h-4" />
-                                <span>{language === 'bn' ? '📲 শেয়ার করুন' : '📲 Share'}</span>
-                            </button>
-                            <button
-                                onClick={handleWhatsAppShare}
-                                className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition-all"
-                            >
-                                <MessageCircle className="w-4 h-4" />
-                                <span>WhatsApp</span>
-                            </button>
-                        </div>
+                        {/* Modal Scrollable Body */}
+                        <div className="overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4 text-center">
+                            {/* Preview of downloaded photo */}
+                            {downloadedImageUrl && (
+                                <div className="w-36 h-36 sm:w-44 sm:h-44 mx-auto rounded-2xl overflow-hidden border-2 border-violet-100 shadow-md ring-4 ring-violet-50/70 bg-slate-900 relative">
+                                    <img src={downloadedImageUrl} alt="Generated Frame" className="w-full h-full object-contain" />
+                                </div>
+                            )}
 
-                        <div className="space-y-2.5 pt-2">
+                            {/* Community Showcase Badge */}
+                            {shareToGallery && (
+                                <div className="p-3.5 bg-gradient-to-r from-purple-50 via-indigo-50 to-purple-50 border border-purple-200/90 rounded-2xl flex items-center gap-3 text-left shadow-2xs">
+                                    <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center shrink-0">
+                                        <Sparkles className="w-4 h-4 fill-purple-500 text-purple-600 animate-pulse" />
+                                    </div>
+                                    <p className="text-xs text-purple-950 font-semibold leading-relaxed">
+                                        {showcaseSubmittedStatus === 'pending'
+                                            ? (language === 'bn' ? '⏳ আপনার ছবিটি পর্যালোচনার জন্য জমা হয়েছে। ক্রিয়েটর অনুমোদন করলে সাইটে প্রদর্শিত হবে।' : '⏳ Your photo is submitted for review and will appear once approved.')
+                                            : (language === 'bn' ? '✨ ধন্যবাদ! আপনার ছবি সফলভাবে কমিউনিটি ওয়াল-এ যুক্ত হয়েছে।' : '✨ Thank you! Your photo is now featured on the community wall.')}
+                                    </p>
+                                </div>
+                            )}
+
+                            {/* Hero Community Wall CTA Button */}
                             {shareToGallery && (
                                 <Link
                                     href={`/campaigns/${campaign.slug}#community-wall`}
-                                    className="w-full py-3 px-4 text-sm font-black text-white bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 hover:from-purple-700 hover:to-indigo-800 rounded-2xl shadow-lg shadow-purple-600/30 flex items-center justify-center gap-2 active:scale-95 transition-all ring-2 ring-purple-300/50"
+                                    className="w-full py-3.5 px-4 text-sm font-black text-white bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 hover:from-purple-700 hover:to-indigo-800 rounded-2xl shadow-lg shadow-purple-600/30 flex items-center justify-center gap-2 active:scale-95 transition-all ring-2 ring-purple-300/50"
                                 >
                                     <Sparkles className="w-4 h-4 text-amber-300 fill-amber-300 animate-pulse" />
                                     <span>{language === 'bn' ? '👀 কমিউনিটি ওয়ালে নিজের ছবি দেখুন' : '👀 View on Community Wall'}</span>
                                 </Link>
                             )}
 
-                            <div className="grid grid-cols-2 gap-2">
-                                <button
-                                    onClick={handleDownload}
-                                    className="py-2.5 px-3 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all"
-                                >
-                                    {t('downloadAgain')}
-                                </button>
+                            {/* 1-Click Social Caption Box & Direct Share */}
+                            <div className="p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/80 text-left space-y-2.5">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[11px] font-bold text-slate-800 flex items-center gap-1.5">
+                                        <MessageCircle className="w-3.5 h-3.5 text-violet-600" />
+                                        <span>{language === 'bn' ? 'পোস্ট করার ক্যাপশন' : 'Share with Caption'}</span>
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            navigator.clipboard.writeText(studioCaption);
+                                            setCaptionCopied(true);
+                                            setTimeout(() => setCaptionCopied(false), 2500);
+                                        }}
+                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1 ${
+                                            captionCopied ? 'bg-green-600 text-white' : 'bg-violet-600 text-white hover:bg-violet-700 shadow-2xs'
+                                        }`}
+                                    >
+                                        {captionCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                                        <span>{captionCopied ? (language === 'bn' ? 'কপিকৃত!' : 'Copied!') : (language === 'bn' ? 'কপি' : 'Copy')}</span>
+                                    </button>
+                                </div>
+                                <p className="text-[11px] text-slate-700 font-mono line-clamp-2 select-all bg-white p-2.5 rounded-xl border border-slate-200/70">
+                                    {studioCaption}
+                                </p>
 
-                                <button
-                                    onClick={() => setShowSuccessModal(false)}
-                                    className="py-2.5 px-3 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all"
-                                >
-                                    {t('createAnother')}
-                                </button>
+                                {/* Share Buttons */}
+                                <div className="grid grid-cols-2 gap-2 pt-1">
+                                    <button
+                                        type="button"
+                                        onClick={handleNativeShare}
+                                        className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs shadow-xs active:scale-95 transition-all"
+                                    >
+                                        <Share2 className="w-3.5 h-3.5" />
+                                        <span>{language === 'bn' ? '📲 শেয়ার করুন' : '📲 Share'}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleWhatsAppShare}
+                                        className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs active:scale-95 transition-all"
+                                    >
+                                        <MessageCircle className="w-3.5 h-3.5" />
+                                        <span>WhatsApp</span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <Link
-                                href={`/campaigns/${campaign.slug}`}
-                                className="block text-xs font-semibold text-brand-600 hover:underline pt-0.5"
-                            >
-                                {t('campaignDetails')}
-                            </Link>
+                            {/* Secondary Actions & Bottom Navigation Link */}
+                            <div className="space-y-3 pt-1 pb-2">
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={handleDownload}
+                                        className="py-2.5 px-3 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5"
+                                    >
+                                        <Download className="w-3.5 h-3.5" />
+                                        <span>{t('downloadAgain')}</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowSuccessModal(false)}
+                                        className="py-2.5 px-3 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5"
+                                    >
+                                        <RefreshCw className="w-3.5 h-3.5" />
+                                        <span>{t('createAnother')}</span>
+                                    </button>
+                                </div>
+
+                                <div className="pt-2 pb-1">
+                                    <Link
+                                        href={`/campaigns/${campaign.slug}`}
+                                        className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:text-brand-700 hover:underline transition-colors"
+                                    >
+                                        <span>{language === 'bn' ? '← ক্যাম্পেইন বিস্তারিত পাতায় যান' : '← ' + t('campaignDetails')}</span>
+                                    </Link>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>

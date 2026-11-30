@@ -37,20 +37,20 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
     return (
         <header className="w-full bg-white/85 backdrop-blur-xl backdrop-saturate-150 border-b border-slate-200/60 shadow-[0_1px_8px_-1px_rgba(0,0,0,0.04)] transition-all">
             <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-                <div className="flex items-center justify-between h-14 sm:h-16 gap-3">
+                <div className="flex items-center justify-between h-14 sm:h-16 gap-2 lg:gap-4">
                     {/* Brand Logo & Desktop Nav */}
-                    <div className="flex items-center gap-3 lg:gap-6 min-w-0">
+                    <div className="flex items-center gap-3 xl:gap-5 shrink-0">
                         <Link href="/" className="flex items-center active:scale-95 transition-transform shrink-0">
                             <ApplicationLogo size="md" />
                         </Link>
 
                         {/* Minimal Desktop Capsule Navigation */}
-                        <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 bg-slate-100/70 p-1 rounded-full border border-slate-200/50 shrink-0">
+                        <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1 bg-slate-100/80 p-1 rounded-full border border-slate-200/60 shadow-2xs shrink-0">
                             <Link 
                                 href="/explore" 
-                                className={`px-3 py-1.5 rounded-full text-xs font-semibold tracking-tight transition-all shrink-0 ${
+                                className={`px-2.5 xl:px-3 py-1.5 rounded-full text-xs font-semibold tracking-tight transition-all shrink-0 ${
                                     isLinkActive('/explore') 
-                                        ? 'bg-slate-900 text-white shadow-xs' 
+                                        ? 'bg-slate-900 text-white shadow-xs font-bold' 
                                         : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
                                 }`}
                             >
@@ -58,9 +58,9 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                             </Link>
                             <Link 
                                 href="/categories" 
-                                className={`px-3 py-1.5 rounded-full text-xs font-semibold tracking-tight transition-all shrink-0 ${
+                                className={`px-2.5 xl:px-3 py-1.5 rounded-full text-xs font-semibold tracking-tight transition-all shrink-0 ${
                                     isLinkActive('/categories') 
-                                        ? 'bg-slate-900 text-white shadow-xs' 
+                                        ? 'bg-slate-900 text-white shadow-xs font-bold' 
                                         : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
                                 }`}
                             >
@@ -68,9 +68,9 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                             </Link>
                             <Link 
                                 href="/trending" 
-                                className={`px-3 py-1.5 rounded-full text-xs font-semibold tracking-tight transition-all shrink-0 ${
+                                className={`px-2.5 xl:px-3 py-1.5 rounded-full text-xs font-semibold tracking-tight transition-all shrink-0 ${
                                     isLinkActive('/trending') 
-                                        ? 'bg-slate-900 text-white shadow-xs' 
+                                        ? 'bg-slate-900 text-white shadow-xs font-bold' 
                                         : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
                                 }`}
                             >
@@ -78,19 +78,23 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                             </Link>
                             <Link 
                                 href="/how-it-works" 
-                                className={`hidden xl:inline-flex px-3 py-1.5 rounded-full text-xs font-semibold tracking-tight transition-all shrink-0 ${
+                                className={`hidden 2xl:inline-flex px-3 py-1.5 rounded-full text-xs font-semibold tracking-tight transition-all shrink-0 ${
                                     isLinkActive('/how-it-works') 
-                                        ? 'bg-slate-900 text-white shadow-xs' 
+                                        ? 'bg-slate-900 text-white shadow-xs font-bold' 
                                         : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
                                 }`}
                             >
                                 {t('howItWorks')}
                             </Link>
 
+                            {(isAiEnabled || isBgRemovalEnabled) && (
+                                <div className="w-px h-3.5 bg-slate-200 mx-0.5 shrink-0" />
+                            )}
+
                             {isAiEnabled && (
                                 <Link 
                                     href="/ai-studio" 
-                                    className={`px-3 py-1.5 rounded-full text-xs font-extrabold tracking-tight transition-all shrink-0 flex items-center gap-1 ${
+                                    className={`px-2.5 xl:px-3 py-1.5 rounded-full text-xs font-extrabold tracking-tight transition-all shrink-0 flex items-center gap-1 ${
                                         isLinkActive('/ai-studio') 
                                             ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-xs' 
                                             : 'text-violet-700 hover:text-violet-900 hover:bg-violet-50'
@@ -104,14 +108,17 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                             {isBgRemovalEnabled && (
                                 <Link 
                                     href="/remove-bg" 
-                                    className={`px-3 py-1.5 rounded-full text-xs font-extrabold tracking-tight transition-all shrink-0 flex items-center gap-1.5 ${
+                                    className={`px-2.5 xl:px-3 py-1.5 rounded-full text-xs font-extrabold tracking-tight transition-all shrink-0 flex items-center gap-1.5 ${
                                         isLinkActive('/remove-bg') 
                                             ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs' 
                                             : 'text-purple-700 hover:text-purple-900 hover:bg-purple-50'
                                     }`}
                                 >
                                     <Scissors className="w-3 h-3 text-purple-600" />
-                                    <span>{language === 'bn' ? 'ব্যাকগ্রাউন্ড রিমুভার' : 'BG Remover'}</span>
+                                    <span>
+                                        <span className="hidden 2xl:inline">{language === 'bn' ? 'ব্যাকগ্রাউন্ড ' : 'Background '}</span>
+                                        <span>{language === 'bn' ? 'রিমুভার' : 'Remover'}</span>
+                                    </span>
                                 </Link>
                             )}
                         </nav>
@@ -119,10 +126,10 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
 
                     {/* Right Side Desktop Controls */}
                     <div className="hidden md:flex items-center gap-2 lg:gap-2.5 shrink-0">
-                        {/* Minimalist Search Pill with ⌘K Keycap */}
+                        {/* Minimalist Search: Icon on standard desktop, Full Pill on 2xl */}
                         <Link
                             href="/explore"
-                            className="hidden xl:flex group items-center gap-2 pl-3 pr-2 py-1.5 rounded-full bg-slate-100/80 hover:bg-slate-100 border border-slate-200/60 text-xs text-slate-400 transition-all hover:border-slate-300 shrink-0"
+                            className="hidden 2xl:flex group items-center gap-2 pl-3 pr-2 py-1.5 rounded-full bg-slate-100/80 hover:bg-slate-100 border border-slate-200/60 text-xs text-slate-400 transition-all hover:border-slate-300 shrink-0"
                             title={t('searchPlaceholder')}
                         >
                             <Search className="w-3.5 h-3.5 text-slate-400 group-hover:text-brand-600 transition-colors" />
@@ -132,6 +139,15 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                             <kbd className="text-[9px] font-mono font-bold text-slate-400 bg-white px-1.5 py-0.5 rounded-md border border-slate-200 shadow-2xs">
                                 ⌘K
                             </kbd>
+                        </Link>
+
+                        {/* Compact Search Button on md/lg/xl screens */}
+                        <Link
+                            href="/explore"
+                            className="hidden md:flex 2xl:hidden w-8 h-8 rounded-full bg-slate-100/90 hover:bg-slate-200 text-slate-600 items-center justify-center border border-slate-200/60 shadow-2xs transition-all active:scale-95 shrink-0"
+                            title={language === 'bn' ? 'ফ্রেম খুঁজুন' : 'Search frames'}
+                        >
+                            <Search className="w-3.5 h-3.5" />
                         </Link>
 
                         {/* Segmented 1-Click Language Switcher Pill */}

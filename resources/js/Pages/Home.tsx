@@ -3,6 +3,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import CampaignCard, { CampaignData } from '@/Components/CampaignCard';
 import HeroEventSlider, { HeroSlideData } from '@/Components/HeroEventSlider';
+import AdSlot from '@/Components/AdSlot';
 import { useLanguage } from '@/Context/LanguageContext';
 import {
     Search, Sparkles, Flame, Star, ArrowRight,
@@ -406,6 +407,11 @@ export default function Home({
                     ))}
                 </div>
             </section>
+
+            {/* MEGA BILLBOARD / SPONSOR BANNER */}
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 my-6">
+                <AdSlot slot="home_between_sections" />
+            </div>
 
             {/* HOW IT WORKS SECTION (Minimal & Icon-rich) */}
             <section className="bg-white py-14 border-y border-slate-100 my-8">

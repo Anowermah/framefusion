@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import CampaignCard, { CampaignData } from '@/Components/CampaignCard';
+import AdSlot from '@/Components/AdSlot';
 import { useLanguage } from '@/Context/LanguageContext';
 import { Search, SlidersHorizontal, Sparkles, FolderSearch } from 'lucide-react';
 
@@ -166,8 +167,15 @@ export default function Explore({ campaigns, categories, filters }: ExploreProps
                 {/* Campaign Grid */}
                 {campaignList.length > 0 ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                        {campaignList.map((c) => (
-                            <CampaignCard key={c.id} campaign={c} />
+                        {campaignList.map((c, index) => (
+                            <React.Fragment key={c.id}>
+                                <CampaignCard campaign={c} />
+                                {index === 2 && (
+                                    <div className="col-span-1 flex items-center justify-center">
+                                        <AdSlot slot="explore_in_feed" className="my-0 w-full" />
+                                    </div>
+                                )}
+                            </React.Fragment>
                         ))}
                     </div>
                 ) : (

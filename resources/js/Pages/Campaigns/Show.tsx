@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import CampaignCard, { CampaignData } from '@/Components/CampaignCard';
+import AdSlot from '@/Components/AdSlot';
 import { useLanguage } from '@/Context/LanguageContext';
 import { QRCodeCanvas } from 'qrcode.react';
 import {
@@ -643,6 +644,11 @@ export default function Show({
                                     <Flag className="w-3 h-3" />
                                     <span>{t('reportCampaign')}</span>
                                 </button>
+                            </div>
+
+                            {/* Campaign Sidebar / Half-page Banner Ad */}
+                            <div className="pt-2">
+                                <AdSlot slot="campaign_single_sidebar" className="my-1" />
                             </div>
                         </div>
                     </div>

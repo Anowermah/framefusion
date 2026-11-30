@@ -4,6 +4,9 @@ import Navbar from '@/Components/Navbar';
 import Footer from '@/Components/Footer';
 import MobileBottomNav from '@/Components/MobileBottomNav';
 import AiChatWidget from '@/Components/AiChatWidget';
+import AdSlot from '@/Components/AdSlot';
+import AdPopupModal from '@/Components/AdPopupModal';
+import StickyFooterAd from '@/Components/StickyFooterAd';
 import { Megaphone, X } from 'lucide-react';
 
 interface MainLayoutProps {
@@ -45,12 +48,27 @@ export default function MainLayout({ children }: MainLayoutProps) {
                 <Navbar />
             </div>
 
+            {/* Top Header Ad Placement */}
+            {!isAiStudioPage && !isEditorPage && (
+                <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <AdSlot slot="header_top" className="my-2" />
+                </div>
+            )}
+
             <main className="flex-1 w-full max-w-full min-w-0">
                 {children}
             </main>
             <Footer />
             <MobileBottomNav />
             {!isAiStudioPage && !isEditorPage && <AiChatWidget />}
+
+            {/* Interstitial Popup & Sticky Footer Floating Ads */}
+            {!isEditorPage && (
+                <>
+                    <AdPopupModal />
+                    <StickyFooterAd />
+                </>
+            )}
         </div>
     );
 }

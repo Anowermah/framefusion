@@ -1,0 +1,231 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
+
+class Advertisement extends Model
+{
+    use HasFactory;
+
+    public const SLOT_POPUP_MODAL = 'popup_modal';
+    public const SLOT_HEADER_TOP = 'header_top';
+    public const SLOT_HOME_BETWEEN = 'home_between_sections';
+    public const SLOT_EXPLORE_IN_FEED = 'explore_in_feed';
+    public const SLOT_CAMPAIGN_SIDEBAR = 'campaign_single_sidebar';
+    public const SLOT_DOWNLOAD_MODAL = 'download_success_modal';
+    public const SLOT_FOOTER_STICKY = 'footer_sticky';
+
+    public const VARIANTS = [
+        // Popups / Interstitials
+        'popup_square' => [
+            'label' => 'পপআপ স্কয়ার (Square Popup)',
+            'width' => 600,
+            'height' => 600,
+            'aspect' => '1/1',
+            'desc' => '600x600 px — অফার, ডিসকাউন্ট ও ঘোষণা প্রদর্শনের পপআপ'
+        ],
+        'popup_portrait' => [
+            'label' => 'পপআপ পোর্ট্রেট (Portrait Modal)',
+            'width' => 500,
+            'height' => 700,
+            'aspect' => '5/7',
+            'desc' => '500x700 px — লম্বা অফার ও পোস্টার স্টাইল পপআপ'
+        ],
+        'popup_landscape' => [
+            'label' => 'পপআপ ল্যান্ডস্কেপ (Landscape Modal)',
+            'width' => 800,
+            'height' => 500,
+            'aspect' => '8/5',
+            'desc' => '800x500 px — ওয়াইডস্ক্রিন মোডাল অফার'
+        ],
+
+        // Mega & Billboard
+        'billboard_panoramic' => [
+            'label' => 'মেগা প্যানোরামিক ব্যানার (Panoramic Hero Banner)',
+            'width' => 1200,
+            'height' => 300,
+            'aspect' => '4/1',
+            'desc' => '1200x300 px — হোম ও এক্সপ্লোর পেজের সেকশনের মাঝে বড় ব্যানার'
+        ],
+        'billboard_mega' => [
+            'label' => 'বিলবোর্ড ব্যানার (Large Billboard)',
+            'width' => 970,
+            'height' => 250,
+            'aspect' => '97/25',
+            'desc' => '970x250 px — আইএবি স্ট্যান্ডার্ড মেগা ব্যানার (যেমন দারাজ ১১.১১)'
+        ],
+
+        // Leaderboards
+        'leaderboard_super' => [
+            'label' => 'সুপার লিডারবোর্ড (Super Leaderboard)',
+            'width' => 970,
+            'height' => 90,
+            'aspect' => '97/9',
+            'desc' => '970x90 px — হেডার বা পেজ টপ ওয়াইড ব্যানার'
+        ],
+        'leaderboard_standard' => [
+            'label' => 'স্ট্যান্ডার্ড লিডারবোর্ড (Standard Leaderboard)',
+            'width' => 728,
+            'height' => 90,
+            'aspect' => '728/90',
+            'desc' => '728x90 px — ক্লাসিক ডেক্সটপ হেডার ব্যানার'
+        ],
+
+        // In-feed & Cards
+        'rect_large' => [
+            'label' => 'লার্জ রেক্ট্যাঙ্গেল (Large Rectangle)',
+            'width' => 336,
+            'height' => 280,
+            'aspect' => '336/280',
+            'desc' => '336x280 px — ক্যাম্পেইন গ্রিড ও ফিডের মাঝে ম্যাচিং কার্ড'
+        ],
+        'rect_medium' => [
+            'label' => 'মিডিয়াম রেক্ট্যাঙ্গেল (Medium Rectangle MPU)',
+            'width' => 300,
+            'height' => 250,
+            'aspect' => '300/250',
+            'desc' => '300x250 px — সাইডবার ও ফিড অ্যাড'
+        ],
+        'square_small' => [
+            'label' => 'স্কয়ার কার্ড (Square Card)',
+            'width' => 250,
+            'height' => 250,
+            'aspect' => '1/1',
+            'desc' => '250x250 px — ছোট গ্রিড কার্ড অ্যাড'
+        ],
+
+        // Skyscraper / Sidebar
+        'half_page' => [
+            'label' => 'হাফ পেজ ব্যানার (Half Page Skyscraper)',
+            'width' => 300,
+            'height' => 600,
+            'aspect' => '1/2',
+            'desc' => '300x600 px — ক্যাম্পেইন সিঙ্গেল পেজের সাইডবার ব্যানার'
+        ],
+        'skyscraper_wide' => [
+            'label' => 'ওয়াইড স্কাইস্ক্র্যাপার (Wide Skyscraper)',
+            'width' => 160,
+            'height' => 600,
+            'aspect' => '16/60',
+            'desc' => '160x600 px — দীর্ঘ সাইডবার ব্যানার'
+        ],
+
+        // Mobile
+        'mobile_large_banner' => [
+            'label' => 'মোবাইল লার্জ ব্যানার (Mobile Large Banner)',
+            'width' => 320,
+            'height' => 100,
+            'aspect' => '32/10',
+            'desc' => '320x100 px — মোবাইলের হেডারে বা নিচে স্পষ্ট ব্যানার'
+        ],
+        'mobile_leaderboard' => [
+            'label' => 'মোবাইল ব্যানার (Mobile Standard Banner)',
+            'width' => 320,
+            'height' => 50,
+            'aspect' => '32/5',
+            'desc' => '320x50 px — কমপ্যাক্ট মোবাইল ব্যানার'
+        ],
+
+        // Sticky & Action modals
+        'sticky_bottom_bar' => [
+            'label' => 'স্টিকি ফুটার বার (Sticky Bottom Bar)',
+            'width' => 1200,
+            'height' => 80,
+            'aspect' => 'fluid',
+            'desc' => 'স্ক্রিনের নিচে ফিক্সড স্টিকি ফ্লটিং বার'
+        ],
+        'download_dialog_banner' => [
+            'label' => 'ডাউনলোড মডাল স্পন্সর (Download Modal Sponsor)',
+            'width' => 600,
+            'height' => 160,
+            'aspect' => '60/16',
+            'desc' => '600x160 px — ছবি ডাউনলোডের পর সাকসেস পপআপে স্পন্সর বিজ্ঞাপন'
+        ],
+
+        // Custom
+        'custom' => [
+            'label' => 'কাস্টম সাইজ (Custom Dimensions)',
+            'width' => null,
+            'height' => null,
+            'aspect' => 'auto',
+            'desc' => 'কাস্টম বা যেকোনো সাইজের বিজ্ঞাপন বা স্ক্রিপ্ট'
+        ],
+    ];
+
+    protected $fillable = [
+        'title',
+        'slot',
+        'size_variant',
+        'type',
+        'image_url',
+        'target_url',
+        'open_in_new_tab',
+        'code_snippet',
+        'device_target',
+        'popup_delay_seconds',
+        'popup_frequency',
+        'is_active',
+        'start_date',
+        'end_date',
+        'impressions_count',
+        'clicks_count',
+        'order',
+    ];
+
+    protected $casts = [
+        'open_in_new_tab' => 'boolean',
+        'is_active' => 'boolean',
+        'popup_delay_seconds' => 'integer',
+        'impressions_count' => 'integer',
+        'clicks_count' => 'integer',
+        'order' => 'integer',
+        'start_date' => 'datetime',
+        'end_date' => 'datetime',
+    ];
+
+    /**
+     * Scope for active ads within date range
+     */
+    public function scopeActive(Builder $query): Builder
+    {
+        $now = now();
+        return $query->where('is_active', true)
+            ->where(function ($q) use ($now) {
+                $q->whereNull('start_date')
+                  ->orWhere('start_date', '<=', $now->copy()->endOfDay());
+            })
+            ->where(function ($q) use ($now) {
+                $q->whereNull('end_date')
+                  ->orWhere('end_date', '>=', $now->copy()->startOfDay());
+            })
+            ->orderBy('order', 'asc')
+            ->orderBy('id', 'desc');
+    }
+
+    /**
+     * Scope for specific slot
+     */
+    public function scopeForSlot(Builder $query, string $slot): Builder
+    {
+        return $query->where('slot', $slot);
+    }
+
+    /**
+     * Increment impressions count safely
+     */
+    public function recordImpression(): void
+    {
+        $this->increment('impressions_count');
+    }
+
+    /**
+     * Increment clicks count safely
+     */
+    public function recordClick(): void
+    {
+        $this->increment('clicks_count');
+    }
+}

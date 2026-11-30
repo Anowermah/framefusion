@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdvertisementController;
 use App\Http\Controllers\AiStudioController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\DashboardController;
@@ -171,6 +172,11 @@ Route::delete('/campaigns/{id}/supporters/{supporterId}', [CampaignController::c
 Route::post('/campaigns/{id}/save', [CampaignController::class, 'toggleSave'])->name('campaigns.save');
 Route::post('/campaigns/{id}/report', [CampaignController::class, 'report'])->name('campaigns.report');
 
+// Advertisement Tracking & Public Actions
+Route::post('/ads/{id}/impression', [AdvertisementController::class, 'recordImpression'])->name('ads.impression');
+Route::post('/ads/{id}/click', [AdvertisementController::class, 'recordClick'])->name('ads.click');
+Route::get('/ads/{id}/go', [AdvertisementController::class, 'clickRedirect'])->name('ads.redirect');
+
 // Static Pages
 Route::get('/about', [StaticPageController::class, 'about'])->name('about');
 Route::get('/contact', [StaticPageController::class, 'contact'])->name('contact');
@@ -225,6 +231,13 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/hero-slides/{id}/toggle', [AdminController::class, 'toggleHeroSlide'])->name('admin.hero-slides.toggle');
     Route::post('/hero-slides/reorder', [AdminController::class, 'reorderHeroSlides'])->name('admin.hero-slides.reorder');
     Route::delete('/hero-slides/{id}', [AdminController::class, 'destroyHeroSlide'])->name('admin.hero-slides.destroy');
+
+    // Advertisements Management
+    Route::get('/advertisements', [AdvertisementController::class, 'index'])->name('admin.advertisements');
+    Route::post('/advertisements', [AdvertisementController::class, 'store'])->name('admin.advertisements.store');
+    Route::post('/advertisements/{id}', [AdvertisementController::class, 'update'])->name('admin.advertisements.update');
+    Route::post('/advertisements/{id}/toggle', [AdvertisementController::class, 'toggle'])->name('admin.advertisements.toggle');
+    Route::delete('/advertisements/{id}', [AdvertisementController::class, 'destroy'])->name('admin.advertisements.destroy');
 
     Route::get('/analytics', [AdminController::class, 'analytics'])->name('admin.analytics');
 });

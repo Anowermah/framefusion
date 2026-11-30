@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Link, usePage, router } from '@inertiajs/react';
 import { DEFAULT_SLOTS_CONFIG, SlotsConfig, getShapeBorderRadius } from './SlotConfigurator';
+import AdSlot from './AdSlot';
 
 interface CampaignProps {
     id: number;
@@ -2287,6 +2288,11 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                     </button>
                                 </div>
                             )}
+
+                            {/* Download Dialog Sponsor Ad Placement */}
+                            <div className="w-full">
+                                <AdSlot slot="download_success_modal" className="my-1 max-w-sm mx-auto" />
+                            </div>
 
                             {/* 1-Click Social Caption Box & Direct Share */}
                             <div className="p-3 bg-slate-50/90 rounded-2xl border border-slate-200/80 text-left space-y-2">

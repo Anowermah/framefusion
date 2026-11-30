@@ -8,7 +8,8 @@ import {
     Sparkles, Upload, Scissors, Eraser, Paintbrush, Sliders,
     RefreshCw, Download, ArrowRight, CheckCircle2, Undo2,
     Palette, Layers, Search, X, Loader2, Image as ImageIcon,
-    ShieldCheck, Zap, Lock, Compass, Check
+    ShieldCheck, Zap, Lock, Compass, Check, ZoomIn, ZoomOut,
+    Eye, Wand2
 } from 'lucide-react';
 
 interface Campaign {
@@ -53,9 +54,17 @@ export default function BgRemover({
     const [isRemovingBg, setIsRemovingBg] = useState(false);
     const [bgRemovalProgress, setBgRemovalProgress] = useState(0);
 
-    // Edge Smoothing & Defringe
+    // AI Quality Engine Mode ('ultra': isnet_fp16 studio quality, 'fast': isnet_quint8)
+    const [aiQualityMode, setAiQualityMode] = useState<'fast' | 'ultra'>('ultra');
+
+    // Edge Smoothing, Defringe & Studio Polish
     const [bgEdgeFeather, setBgEdgeFeather] = useState(2);
     const [bgDeFringe, setBgDeFringe] = useState(true);
+    const [autoEnhance, setAutoEnhance] = useState(true);
+
+    // Zoom & View Comparison States
+    const [zoomScale, setZoomScale] = useState<number>(1);
+    const [isComparingOriginal, setIsComparingOriginal] = useState(false);
 
     // Backdrop Mode
     const [bgMode, setBgMode] = useState<'transparent' | 'color' | 'gradient' | 'blur'>('transparent');
@@ -66,6 +75,7 @@ export default function BgRemover({
     // Manual Touchup Brush States
     const [isBrushActive, setIsBrushActive] = useState(false);
     const [brushMode, setBrushMode] = useState<'erase' | 'restore'>('erase');
+    const [brushHardness, setBrushHardness] = useState<'soft' | 'hard'>('soft');
     const [brushSize, setBrushSize] = useState(28);
     const [isPainting, setIsPainting] = useState(false);
     const [brushPos, setBrushPos] = useState<{ x: number; y: number } | null>(null);
@@ -102,15 +112,16 @@ export default function BgRemover({
         touchupCanvasRef.current = c;
     }, []);
 
-    // Edge Smoothing & De-fringing Pipeline
-    const getFeatheredCutout = useCallback((source: HTMLImageElement | HTMLCanvasElement, feather: number, deFringe: boolean) => {
+    // Advanced Edge Smoothing, Chroma De-fringing & Studio Polish Pipeline
+    const getFeatheredCutout = useCallback((
+        source: HTMLImageElement | HTMLCanvasElement, 
+        feather: number, 
+        deFringe: boolean,
+        enhance: boolean = false
+    ) => {
         const w = (source as HTMLImageElement).naturalWidth || source.width;
         const h = (source as HTMLImageElement).naturalHeight || source.height;
         if (!w || !h) return source;
-
-        if (feather <= 0 && !deFringe) {
-            return source;
-        }
 
         const cA = document.createElement('canvas');
         cA.width = w;
@@ -120,15 +131,50 @@ export default function BgRemover({
 
         ctxA.drawImage(source, 0, 0);
 
-        if (deFringe && feather > 0) {
-            ctxA.filter = `blur(${Math.min(2, feather)}px)`;
-            ctxA.globalCompositeOperation = 'source-atop';
-            ctxA.drawImage(source, 0, 0);
-            ctxA.filter = 'none';
-            ctxA.globalCompositeOperation = 'source-over';
+        // 1. Noise Suppression & Alpha Cleanup (removes isolated background artifacts & stray floating noise)
+        if (deFringe || feather > 0) {
+            const imgData = ctxA.getImageData(0, 0, w, h);
+            const data = imgData.data;
+            const totalPx = w * h;
+
+            for (let i = 0; i < totalPx; i++) {
+                const aIdx = i * 4 + 3;
+                const a = data[aIdx];
+                if (a === 0) continue;
+
+                // Filter floating background dust & noise (< 12 alpha)
+                if (a < 12) {
+                    data[aIdx] = 0;
+                } else if (a > 248) {
+                    data[aIdx] = 255;
+                }
+            }
+            ctxA.putImageData(imgData, 0, 0);
         }
 
+        // 2. Sub-pixel Edge De-fringing (Neutralize White/Green/Dark Background Halos)
+        if (deFringe) {
+            const bleedCanvas = document.createElement('canvas');
+            bleedCanvas.width = w;
+            bleedCanvas.height = h;
+            const bleedCtx = bleedCanvas.getContext('2d');
+            if (bleedCtx) {
+                bleedCtx.filter = 'blur(1.5px)';
+                bleedCtx.drawImage(cA, 0, 0);
+                bleedCtx.globalCompositeOperation = 'destination-in';
+                bleedCtx.drawImage(cA, 0, 0);
+
+                ctxA.save();
+                ctxA.globalCompositeOperation = 'source-atop';
+                ctxA.filter = 'contrast(102%) brightness(99%)';
+                ctxA.drawImage(bleedCanvas, 0, 0);
+                ctxA.restore();
+            }
+        }
+
+        // 3. Sub-Pixel Anti-Aliasing & Edge Feathering
         if (feather > 0) {
+            const blurRadius = Math.min(6, feather);
             const mask = document.createElement('canvas');
             mask.width = w;
             mask.height = h;
@@ -139,25 +185,40 @@ export default function BgRemover({
                 mCtx.fillStyle = '#FFFFFF';
                 mCtx.fillRect(0, 0, w, h);
 
-                const blurCanvas = document.createElement('canvas');
-                blurCanvas.width = w;
-                blurCanvas.height = h;
-                const bCtx = blurCanvas.getContext('2d');
-                if (bCtx) {
-                    bCtx.filter = `blur(${feather}px)`;
-                    bCtx.drawImage(mask, 0, 0);
+                const blurredMask = document.createElement('canvas');
+                blurredMask.width = w;
+                blurredMask.height = h;
+                const bmCtx = blurredMask.getContext('2d');
+                if (bmCtx) {
+                    bmCtx.filter = `blur(${blurRadius}px)`;
+                    bmCtx.drawImage(mask, 0, 0);
 
                     ctxA.globalCompositeOperation = 'destination-in';
-                    ctxA.drawImage(blurCanvas, 0, 0);
+                    ctxA.drawImage(blurredMask, 0, 0);
                     ctxA.globalCompositeOperation = 'source-over';
                 }
+            }
+        }
+
+        // 4. Studio Polish (Contrast / Vibrance optimization)
+        if (enhance) {
+            const enhCanvas = document.createElement('canvas');
+            enhCanvas.width = w;
+            enhCanvas.height = h;
+            const enhCtx = enhCanvas.getContext('2d');
+            if (enhCtx) {
+                enhCtx.filter = 'contrast(104%) saturate(106%)';
+                enhCtx.drawImage(cA, 0, 0);
+                enhCtx.globalCompositeOperation = 'destination-in';
+                enhCtx.drawImage(cA, 0, 0);
+                return enhCanvas;
             }
         }
 
         return cA;
     }, []);
 
-    // Apply Brush Stroke on Touchup Canvas
+    // Apply Brush Stroke on Touchup Canvas with Precision Coordinate Mapping
     const applyBrushStroke = useCallback((clientX: number, clientY: number) => {
         const canvas = canvasRef.current;
         if (!canvas || !userImage) return;
@@ -176,13 +237,10 @@ export default function BgRemover({
         const pointerY = clientY - rect.top;
         setBrushPos({ x: pointerX, y: pointerY });
 
-        // Map pointer to photo coordinates
-        const scaleX = tCanvas.width / canvas.width;
-        const scaleY = tCanvas.height / canvas.height;
-        const curX = pointerX * scaleX;
-        const curY = pointerY * scaleY;
-
-        const radiusOnPhoto = Math.max(2, (brushSize * scaleX) / 2);
+        // Accurate scale mapping from on-screen CSS pixels to high-res photo coordinates
+        const curX = (pointerX / rect.width) * tCanvas.width;
+        const curY = (pointerY / rect.height) * tCanvas.height;
+        const radiusOnPhoto = Math.max(2, ((brushSize / 2) / rect.width) * tCanvas.width);
 
         const prev = lastBrushPointRef.current;
         const dist = prev ? Math.hypot(curX - prev.x, curY - prev.y) : 0;
@@ -195,6 +253,13 @@ export default function BgRemover({
             const py = prev ? prev.y + (curY - prev.y) * t : curY;
 
             if (brushMode === 'erase') {
+                if (brushHardness === 'soft') {
+                    const grad = tCtx.createRadialGradient(px, py, 0, px, py, radiusOnPhoto);
+                    grad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+                    grad.addColorStop(0.65, 'rgba(0, 0, 0, 0.8)');
+                    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                    tCtx.fillStyle = grad;
+                }
                 tCtx.globalCompositeOperation = 'destination-out';
                 tCtx.beginPath();
                 tCtx.arc(px, py, radiusOnPhoto, 0, Math.PI * 2);
@@ -213,21 +278,21 @@ export default function BgRemover({
 
         lastBrushPointRef.current = { x: curX, y: curY };
 
-        const processed = getFeatheredCutout(tCanvas, bgEdgeFeather, bgDeFringe);
+        const processed = getFeatheredCutout(tCanvas, bgEdgeFeather, bgDeFringe, autoEnhance);
         setProcessedCutout(processed);
         setHasTouchupHistory(true);
-    }, [userImage, brushSize, brushMode, originalUserImage, getFeatheredCutout, bgEdgeFeather, bgDeFringe, cutoutImage, initTouchupCanvas]);
+    }, [userImage, brushSize, brushMode, brushHardness, originalUserImage, getFeatheredCutout, bgEdgeFeather, bgDeFringe, autoEnhance, cutoutImage, initTouchupCanvas]);
 
     // Handle Reset Touchup Brush
     const handleResetBrush = useCallback(() => {
         const base = cutoutImage || originalUserImage || userImage;
         if (base) {
             initTouchupCanvas(base);
-            const processed = getFeatheredCutout(base, bgEdgeFeather, bgDeFringe);
+            const processed = getFeatheredCutout(base, bgEdgeFeather, bgDeFringe, autoEnhance);
             setProcessedCutout(processed);
             setHasTouchupHistory(false);
         }
-    }, [cutoutImage, originalUserImage, userImage, initTouchupCanvas, getFeatheredCutout, bgEdgeFeather, bgDeFringe]);
+    }, [cutoutImage, originalUserImage, userImage, initTouchupCanvas, getFeatheredCutout, bgEdgeFeather, bgDeFringe, autoEnhance]);
 
     // Toggle Brush
     const handleToggleBrush = useCallback(() => {
@@ -237,7 +302,7 @@ export default function BgRemover({
                 setIsBgRemoved(true);
                 setCutoutImage(userImage);
                 initTouchupCanvas(userImage);
-                const processed = getFeatheredCutout(userImage, bgEdgeFeather, bgDeFringe);
+                const processed = getFeatheredCutout(userImage, bgEdgeFeather, bgDeFringe, autoEnhance);
                 setProcessedCutout(processed);
             } else if (!touchupCanvasRef.current) {
                 const base = cutoutImage || userImage;
@@ -247,7 +312,7 @@ export default function BgRemover({
         } else {
             setIsBrushActive(false);
         }
-    }, [userImage, isBrushActive, isBgRemoved, cutoutImage, initTouchupCanvas, getFeatheredCutout, bgEdgeFeather, bgDeFringe]);
+    }, [userImage, isBrushActive, isBgRemoved, cutoutImage, initTouchupCanvas, getFeatheredCutout, bgEdgeFeather, bgDeFringe, autoEnhance]);
 
     // File Upload Handler
     const handleFileUpload = (file: File) => {
@@ -314,13 +379,12 @@ export default function BgRemover({
 
             setBgRemovalProgress(40);
 
-            // Run Client-Side WASM SIMD Neural Network
-            // We use 'small' (isnet_quint8, 42MB) which is 4x smaller, 3x faster, low RAM and 100% compatible
-            // device: 'cpu' uses WASM SIMD multi-threading (zero WebGPU driver/shader crashes)
+            // AI Precision Selection: Ultra HD Pro uses 'medium' (isnet_fp16, 84MB), Fast uses 'small' (isnet_quint8, 42MB)
+            const targetModel = aiQualityMode === 'ultra' ? 'medium' : 'small';
             let outputBlob: Blob;
             try {
                 outputBlob = await removeBackground(inputBlob, {
-                    model: 'small',
+                    model: targetModel,
                     device: 'cpu',
                     output: {
                         format: 'image/png',
@@ -336,7 +400,7 @@ export default function BgRemover({
                     },
                 });
             } catch (initialErr) {
-                console.warn('Primary WASM SIMD run fallback...', initialErr);
+                console.warn('Primary WASM SIMD run fallback to small model...', initialErr);
                 outputBlob = await removeBackground(inputBlob, {
                     model: 'small',
                     output: {
@@ -390,16 +454,16 @@ export default function BgRemover({
         }
     };
 
-    // Recompute processed cutout whenever cutoutImage, feathering or defringe changes
+    // Recompute processed cutout whenever cutoutImage, feathering, defringe or autoEnhance changes
     useEffect(() => {
         if (cutoutImage && isBgRemoved) {
             const base = touchupCanvasRef.current || cutoutImage;
-            const processed = getFeatheredCutout(base, bgEdgeFeather, bgDeFringe);
+            const processed = getFeatheredCutout(base, bgEdgeFeather, bgDeFringe, autoEnhance);
             setProcessedCutout(processed);
         } else {
             setProcessedCutout(null);
         }
-    }, [cutoutImage, isBgRemoved, bgEdgeFeather, bgDeFringe, getFeatheredCutout]);
+    }, [cutoutImage, isBgRemoved, bgEdgeFeather, bgDeFringe, autoEnhance, getFeatheredCutout]);
 
     // Render Canvas Display
     const renderCanvas = useCallback(() => {
@@ -416,6 +480,12 @@ export default function BgRemover({
         canvas.height = photoH;
 
         ctx.clearRect(0, 0, photoW, photoH);
+
+        // Before/After comparison mode: Show original photo
+        if (isComparingOriginal && originalUserImage) {
+            ctx.drawImage(originalUserImage, 0, 0, photoW, photoH);
+            return;
+        }
 
         // Render Backdrop if AI background removed
         if (isBgRemoved) {
@@ -441,7 +511,7 @@ export default function BgRemover({
         // Draw Cutout / User Photo
         const activePhoto = (isBgRemoved && processedCutout) ? processedCutout : userImage;
         ctx.drawImage(activePhoto, 0, 0, photoW, photoH);
-    }, [userImage, isBgRemoved, processedCutout, bgMode, bgColor, bgGradStart, bgGradEnd, originalUserImage]);
+    }, [userImage, isBgRemoved, processedCutout, bgMode, bgColor, bgGradStart, bgGradEnd, originalUserImage, isComparingOriginal]);
 
     useEffect(() => {
         renderCanvas();
@@ -697,6 +767,42 @@ export default function BgRemover({
                                                 <span>{language === 'bn' ? 'মূল ছবি' : 'Original'}</span>
                                             </button>
                                         )}
+                                        {isBgRemoved && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsComparingOriginal(!isComparingOriginal)}
+                                                className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs ${
+                                                    isComparingOriginal
+                                                        ? 'bg-amber-500 text-white border-amber-500 shadow-amber-500/25'
+                                                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                                }`}
+                                                title="Hold or toggle to compare with original photo"
+                                            >
+                                                <Eye className="w-3.5 h-3.5" />
+                                                <span>{isComparingOriginal ? (language === 'bn' ? 'আসল ছবি' : 'Original') : (language === 'bn' ? 'আসল ছবি দেখুন' : 'Compare')}</span>
+                                            </button>
+                                        )}
+                                        {/* Precision Zoom Controls */}
+                                        <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-0.5 shadow-2xs text-[11px] font-bold">
+                                            {[
+                                                { scale: 1, label: '1x' },
+                                                { scale: 1.5, label: '1.5x' },
+                                                { scale: 2, label: '2x' },
+                                            ].map((z) => (
+                                                <button
+                                                    key={z.scale}
+                                                    type="button"
+                                                    onClick={() => setZoomScale(z.scale)}
+                                                    className={`px-2 py-0.5 rounded-lg transition-all ${
+                                                        zoomScale === z.scale
+                                                            ? 'bg-purple-600 text-white font-extrabold shadow-2xs'
+                                                            : 'text-slate-600 hover:text-slate-900'
+                                                    }`}
+                                                >
+                                                    {z.label}
+                                                </button>
+                                            ))}
+                                        </div>
                                     </div>
 
                                     {/* Action Buttons Right Side */}
@@ -727,7 +833,7 @@ export default function BgRemover({
                                     {/* LEFT: Canvas Display (lg:col-span-8) */}
                                     <div className="lg:col-span-8 flex flex-col items-center">
                                         <div 
-                                            className={`relative rounded-3xl overflow-hidden shadow-xl max-w-full touch-none select-none border-4 border-slate-100 flex items-center justify-center p-2 sm:p-4 ${
+                                            className={`relative rounded-3xl shadow-xl max-w-full touch-none select-none border-4 border-slate-100 flex items-center justify-center p-2 sm:p-4 overflow-auto ${
                                                 isBrushActive ? 'cursor-crosshair' : 'cursor-default'
                                             }`}
                                             style={{
@@ -735,9 +841,13 @@ export default function BgRemover({
                                                 backgroundSize: '16px 16px',
                                                 backgroundColor: '#F8FAFC',
                                                 minHeight: '340px',
+                                                maxHeight: '620px',
                                             }}
                                         >
-                                            <div className="relative inline-block leading-none max-w-full">
+                                            <div 
+                                                className="relative inline-block leading-none max-w-full transition-transform duration-200"
+                                                style={{ transform: `scale(${zoomScale})`, transformOrigin: 'center center' }}
+                                            >
                                                 <canvas
                                                     ref={canvasRef}
                                                     onMouseDown={handleMouseDown}
@@ -751,6 +861,14 @@ export default function BgRemover({
                                                         isBrushActive ? 'cursor-crosshair' : ''
                                                     }`}
                                                 />
+
+                                                {/* Comparing Badge */}
+                                                {isComparingOriginal && (
+                                                    <div className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-amber-500/90 backdrop-blur-md text-white text-[11px] font-extrabold flex items-center gap-1.5 shadow-md pointer-events-none z-20">
+                                                        <Eye className="w-3.5 h-3.5 text-white" />
+                                                        <span>{language === 'bn' ? 'আসল ছবি' : 'Original Photo'}</span>
+                                                    </div>
+                                                )}
 
                                                 {/* Floating Brush Ring Cursor */}
                                                 {isBrushActive && brushPos && (
@@ -793,7 +911,45 @@ export default function BgRemover({
                                                     <Sparkles className="w-4 h-4 text-purple-600" />
                                                     <span>{language === 'bn' ? 'এআই ব্যাকগ্রাউন্ড রিমুভার' : 'AI Background Removal'}</span>
                                                 </h4>
-                                                <span className="text-[10px] font-extrabold bg-purple-200/80 text-purple-900 px-1.5 py-0.5 rounded">WASM</span>
+                                                <span className="text-[10px] font-extrabold bg-purple-200/80 text-purple-900 px-1.5 py-0.5 rounded">WASM SIMD</span>
+                                            </div>
+
+                                            {/* AI Model Quality Mode Selector */}
+                                            <div className="space-y-1.5 pt-0.5">
+                                                <div className="flex items-center justify-between text-[11px] text-purple-950 font-bold">
+                                                    <span>{language === 'bn' ? 'এআই কোয়ালিটি মোড:' : 'Precision Mode:'}</span>
+                                                </div>
+                                                <div className="grid grid-cols-2 gap-1.5 p-1 bg-white/80 rounded-xl border border-purple-200/80">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setAiQualityMode('fast')}
+                                                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
+                                                            aiQualityMode === 'fast'
+                                                                ? 'bg-purple-600 text-white shadow-2xs'
+                                                                : 'text-purple-800 hover:bg-purple-100/60'
+                                                        }`}
+                                                    >
+                                                        <Zap className="w-3 h-3" />
+                                                        <span>{language === 'bn' ? 'ফাস্ট মোড' : 'Fast (1-2s)'}</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setAiQualityMode('ultra')}
+                                                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 ${
+                                                            aiQualityMode === 'ultra'
+                                                                ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-2xs font-extrabold'
+                                                                : 'text-purple-800 hover:bg-purple-100/60'
+                                                        }`}
+                                                    >
+                                                        <Sparkles className="w-3 h-3 text-amber-300 fill-amber-300" />
+                                                        <span>{language === 'bn' ? '💎 আল্ট্রা-এইচডি প্রো' : '💎 Ultra HD Pro'}</span>
+                                                    </button>
+                                                </div>
+                                                <p className="text-[10px] text-purple-700/80 leading-tight">
+                                                    {aiQualityMode === 'ultra'
+                                                        ? (language === 'bn' ? '✨ ফুল ১৬-বিট নিউরাল মডেল: চুল ও সূক্ষ্ম অবয়ব নিখুঁতভাবে কাটে।' : '✨ 16-bit Float Neural Model: Studio precision on fine hair.')
+                                                        : (language === 'bn' ? '⚡ দ্রুততম কোয়ান্টাইজড মডেল: কম ডাটা ও মেমরিতে নিমেষেই প্রসেস করে।' : '⚡ Fast Quantized Model: Low data & instant results.')}
+                                                </p>
                                             </div>
 
                                             {isRemovingBg ? (
@@ -900,6 +1056,35 @@ export default function BgRemover({
                                                         </button>
                                                     </div>
 
+                                                    {/* Brush Style (Soft feather vs Hard edge) */}
+                                                    <div className="space-y-1">
+                                                        <span className="text-[11px] font-bold text-slate-700">{language === 'bn' ? 'ব্রাশের ধরণ (Style):' : 'Brush Style:'}</span>
+                                                        <div className="grid grid-cols-2 gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setBrushHardness('soft')}
+                                                                className={`py-1 px-2 rounded-lg text-[10px] font-bold border transition-all ${
+                                                                    brushHardness === 'soft'
+                                                                        ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+                                                                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                                                                }`}
+                                                            >
+                                                                💧 {language === 'bn' ? 'সফট (চুল ও স্কিন)' : 'Soft Feather'}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setBrushHardness('hard')}
+                                                                className={`py-1 px-2 rounded-lg text-[10px] font-bold border transition-all ${
+                                                                    brushHardness === 'hard'
+                                                                        ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+                                                                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                                                                }`}
+                                                            >
+                                                                🎯 {language === 'bn' ? 'হার্ড (পোশাক ও বর্ডার)' : 'Solid Edge'}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
                                                     {/* Brush Size Slider */}
                                                     <div className="space-y-1.5">
                                                         <div className="flex items-center justify-between text-[11px] text-slate-700 font-semibold">
@@ -993,6 +1178,19 @@ export default function BgRemover({
                                                         type="checkbox"
                                                         checked={bgDeFringe}
                                                         onChange={(e) => setBgDeFringe(e.target.checked)}
+                                                        className="rounded text-purple-600 focus:ring-purple-500 w-4 h-4 cursor-pointer"
+                                                    />
+                                                </label>
+
+                                                <label className="flex items-center justify-between pt-1 border-t border-purple-200/60 cursor-pointer select-none">
+                                                    <span className="text-[11px] font-bold text-slate-800 flex items-center gap-1.5">
+                                                        <Wand2 className="w-3 h-3 text-purple-600" />
+                                                        <span>{language === 'bn' ? 'স্টুডিও পপ ও শার্পনেস (Studio Polish)' : 'Studio Color Polish'}</span>
+                                                    </span>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={autoEnhance}
+                                                        onChange={(e) => setAutoEnhance(e.target.checked)}
                                                         className="rounded text-purple-600 focus:ring-purple-500 w-4 h-4 cursor-pointer"
                                                     />
                                                 </label>

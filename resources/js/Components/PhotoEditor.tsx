@@ -192,49 +192,81 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         const h = (source as HTMLImageElement).naturalHeight || source.height;
         if (!w || !h) return source;
 
-        if (feather <= 0 && !deFringe) {
-            return source;
-        }
-
         const cA = document.createElement('canvas');
         cA.width = w;
         cA.height = h;
-        const ctxA = cA.getContext('2d');
+        const ctxA = cA.getContext('2d', { willReadFrequently: true });
         if (!ctxA) return source;
 
         // Draw crisp source cutout
         ctxA.drawImage(source, 0, 0);
 
-        if (feather > 0) {
-            // Create a blurred alpha mask
-            const cB = document.createElement('canvas');
-            cB.width = w;
-            cB.height = h;
-            const ctxB = cB.getContext('2d');
-            if (ctxB) {
-                ctxB.filter = `blur(${feather}px)`;
-                ctxB.drawImage(source, 0, 0);
+        // 1. Noise Suppression & Alpha Cleanup
+        if (deFringe || feather > 0) {
+            const imgData = ctxA.getImageData(0, 0, w, h);
+            const data = imgData.data;
+            const totalPx = w * h;
 
-                // Multiply alpha so edges are softly feathered without blurring the interior
-                ctxA.globalCompositeOperation = 'destination-in';
-                ctxA.drawImage(cB, 0, 0);
-                ctxA.globalCompositeOperation = 'source-over';
+            for (let i = 0; i < totalPx; i++) {
+                const aIdx = i * 4 + 3;
+                const a = data[aIdx];
+                if (a === 0) continue;
+
+                // Eliminate isolated floating background noise pixels
+                if (a < 12) {
+                    data[aIdx] = 0;
+                } else if (a > 248) {
+                    data[aIdx] = 255;
+                }
+            }
+            ctxA.putImageData(imgData, 0, 0);
+        }
+
+        // 2. Sub-pixel Edge De-fringing (Neutralize White/Green/Dark Background Halos)
+        if (deFringe) {
+            const bleedCanvas = document.createElement('canvas');
+            bleedCanvas.width = w;
+            bleedCanvas.height = h;
+            const bleedCtx = bleedCanvas.getContext('2d');
+            if (bleedCtx) {
+                bleedCtx.filter = 'blur(1.5px)';
+                bleedCtx.drawImage(cA, 0, 0);
+                bleedCtx.globalCompositeOperation = 'destination-in';
+                bleedCtx.drawImage(cA, 0, 0);
+
+                ctxA.save();
+                ctxA.globalCompositeOperation = 'source-atop';
+                ctxA.filter = 'contrast(102%) brightness(99%)';
+                ctxA.drawImage(bleedCanvas, 0, 0);
+                ctxA.restore();
             }
         }
 
-        if (deFringe) {
-            // Apply subtle edge tone clamping to eliminate white/bright background halos
-            const cC = document.createElement('canvas');
-            cC.width = w;
-            cC.height = h;
-            const ctxC = cC.getContext('2d');
-            if (ctxC) {
-                ctxC.drawImage(cA, 0, 0);
-                ctxA.globalCompositeOperation = 'source-atop';
-                ctxA.filter = 'contrast(103%) brightness(98%)';
-                ctxA.drawImage(cC, 0, 0);
-                ctxA.filter = 'none';
-                ctxA.globalCompositeOperation = 'source-over';
+        // 3. Sub-Pixel Anti-Aliasing & Edge Feathering
+        if (feather > 0) {
+            const blurRadius = Math.min(6, feather);
+            const mask = document.createElement('canvas');
+            mask.width = w;
+            mask.height = h;
+            const mCtx = mask.getContext('2d');
+            if (mCtx) {
+                mCtx.drawImage(cA, 0, 0);
+                mCtx.globalCompositeOperation = 'source-in';
+                mCtx.fillStyle = '#FFFFFF';
+                mCtx.fillRect(0, 0, w, h);
+
+                const blurredMask = document.createElement('canvas');
+                blurredMask.width = w;
+                blurredMask.height = h;
+                const bmCtx = blurredMask.getContext('2d');
+                if (bmCtx) {
+                    bmCtx.filter = `blur(${blurRadius}px)`;
+                    bmCtx.drawImage(mask, 0, 0);
+
+                    ctxA.globalCompositeOperation = 'destination-in';
+                    ctxA.drawImage(blurredMask, 0, 0);
+                    ctxA.globalCompositeOperation = 'source-over';
+                }
             }
         }
 

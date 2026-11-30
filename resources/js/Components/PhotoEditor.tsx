@@ -7,7 +7,8 @@ import {
     CheckCircle2, Share2, ArrowLeft, Eye, ShieldCheck,
     Type, Copy, Check, MessageCircle, Layers,
     Calendar, Clock, MapPin, User, Award, FileText,
-    Palette, Minus, Plus, X, Loader2, Scissors, Undo2, Wand2
+    Palette, Minus, Plus, X, Loader2, Scissors, Undo2, Wand2,
+    Eraser, Paintbrush
 } from 'lucide-react';
 import { Link, usePage, router } from '@inertiajs/react';
 import { DEFAULT_SLOTS_CONFIG, SlotsConfig, getShapeBorderRadius } from './SlotConfigurator';
@@ -159,10 +160,35 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const [bgGradStart, setBgGradStart] = useState('#1E3A8A');
     const [bgGradEnd, setBgGradEnd] = useState('#3B82F6');
 
+    // Manual Eraser & Restore Touch-Up Brush States
+    const [isBrushActive, setIsBrushActive] = useState(false);
+    const [brushMode, setBrushMode] = useState<'erase' | 'restore'>('erase');
+    const [brushSize, setBrushSize] = useState(28); // 5 to 80 px
+    const [isPainting, setIsPainting] = useState(false);
+    const [brushPos, setBrushPos] = useState<{ x: number; y: number } | null>(null);
+    const [hasTouchupHistory, setHasTouchupHistory] = useState(false);
+    const touchupCanvasRef = useRef<HTMLCanvasElement | null>(null);
+    const lastBrushPointRef = useRef<{ x: number; y: number } | null>(null);
+
+    // Initialize Touchup Canvas from current image
+    const initTouchupCanvas = useCallback((source: HTMLImageElement | HTMLCanvasElement) => {
+        const w = (source as HTMLImageElement).naturalWidth || source.width;
+        const h = (source as HTMLImageElement).naturalHeight || source.height;
+        if (!w || !h) return;
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        if (ctx) {
+            ctx.drawImage(source, 0, 0);
+        }
+        touchupCanvasRef.current = c;
+    }, []);
+
     // Edge Feathering & De-fringing Pipeline (Smooths harsh cut edges & removes background halos)
-    const getFeatheredCutout = useCallback((source: HTMLImageElement, feather: number, deFringe: boolean) => {
-        const w = source.naturalWidth || source.width;
-        const h = source.naturalHeight || source.height;
+    const getFeatheredCutout = useCallback((source: HTMLImageElement | HTMLCanvasElement, feather: number, deFringe: boolean) => {
+        const w = (source as HTMLImageElement).naturalWidth || source.width;
+        const h = (source as HTMLImageElement).naturalHeight || source.height;
         if (!w || !h) return source;
 
         if (feather <= 0 && !deFringe) {
@@ -214,10 +240,121 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         return cA;
     }, []);
 
+    // Stroke execution for Manual Eraser & Restore Brush
+    const applyBrushStroke = useCallback((clientX: number, clientY: number) => {
+        const canvas = canvasRef.current;
+        if (!canvas || !userImage) return;
+
+        if (!touchupCanvasRef.current) {
+            const base = cutoutImage || userImage;
+            initTouchupCanvas(base);
+        }
+        const tCanvas = touchupCanvasRef.current;
+        if (!tCanvas) return;
+        const tCtx = tCanvas.getContext('2d');
+        if (!tCtx) return;
+
+        const rect = canvas.getBoundingClientRect();
+        const pointerX = clientX - rect.left;
+        const pointerY = clientY - rect.top;
+        setBrushPos({ x: pointerX, y: pointerY });
+
+        const canvasScaleX = canvas.width / rect.width;
+        const canvasScaleY = canvas.height / rect.height;
+        const canvasX = pointerX * canvasScaleX;
+        const canvasY = pointerY * canvasScaleY;
+
+        const centerX = (canvas.width / 2) + position.x;
+        const centerY = (canvas.height / 2) + position.y;
+
+        const imageAspect = userImage.width / userImage.height;
+        const canvasAspect = canvas.width / canvas.height;
+        let drawW = canvas.width;
+        let drawH = canvas.height;
+        if (imageAspect > canvasAspect) {
+            drawH = canvas.height;
+            drawW = canvas.height * imageAspect;
+        } else {
+            drawW = canvas.width;
+            drawH = canvas.width / imageAspect;
+        }
+        drawW *= zoom;
+        drawH *= zoom;
+
+        const dx = canvasX - centerX;
+        const dy = canvasY - centerY;
+
+        const rad = (-rotation * Math.PI) / 180;
+        const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
+        const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
+
+        if (rx < -drawW / 2 || rx > drawW / 2 || ry < -drawH / 2 || ry > drawH / 2) {
+            lastBrushPointRef.current = null;
+            return;
+        }
+
+        const normX = (rx + drawW / 2) / drawW;
+        const normY = (ry + drawH / 2) / drawH;
+
+        const photoW = tCanvas.width;
+        const photoH = tCanvas.height;
+        const curX = normX * photoW;
+        const curY = normY * photoH;
+
+        // Radius mapped to actual photo resolution
+        const radiusOnPhoto = Math.max(3, (brushSize * canvasScaleX * (photoW / drawW)) / 2);
+
+        const prev = lastBrushPointRef.current;
+        const dist = prev ? Math.hypot(curX - prev.x, curY - prev.y) : 0;
+        const steps = Math.max(1, Math.ceil(dist / Math.max(2, radiusOnPhoto * 0.35)));
+
+        tCtx.save();
+        for (let s = 0; s <= steps; s++) {
+            const t = steps === 0 ? 0 : s / steps;
+            const px = prev ? prev.x + (curX - prev.x) * t : curX;
+            const py = prev ? prev.y + (curY - prev.y) * t : curY;
+
+            if (brushMode === 'erase') {
+                tCtx.globalCompositeOperation = 'destination-out';
+                tCtx.beginPath();
+                tCtx.arc(px, py, radiusOnPhoto, 0, Math.PI * 2);
+                tCtx.fill();
+            } else if (brushMode === 'restore' && originalUserImage) {
+                tCtx.globalCompositeOperation = 'source-over';
+                tCtx.save();
+                tCtx.beginPath();
+                tCtx.arc(px, py, radiusOnPhoto, 0, Math.PI * 2);
+                tCtx.clip();
+                tCtx.drawImage(originalUserImage, 0, 0, photoW, photoH);
+                tCtx.restore();
+            }
+        }
+        tCtx.restore();
+
+        lastBrushPointRef.current = { x: curX, y: curY };
+
+        // Process feathering / defringing onto display
+        const processed = getFeatheredCutout(tCanvas, bgEdgeFeather, bgDeFringe);
+        setProcessedCutout(processed);
+        setHasTouchupHistory(true);
+    }, [userImage, position, zoom, rotation, brushSize, brushMode, originalUserImage, getFeatheredCutout, bgEdgeFeather, bgDeFringe, cutoutImage, initTouchupCanvas]);
+
+    // Reset touchup brush modifications back to current AI cutout
+    const handleResetBrush = useCallback(() => {
+        const base = cutoutImage || originalUserImage || userImage;
+        if (base) {
+            initTouchupCanvas(base);
+            const processed = getFeatheredCutout(base, bgEdgeFeather, bgDeFringe);
+            setProcessedCutout(processed);
+            setHasTouchupHistory(false);
+        }
+    }, [cutoutImage, originalUserImage, userImage, initTouchupCanvas, getFeatheredCutout, bgEdgeFeather, bgDeFringe]);
+
     // Recompute processed cutout whenever cutoutImage, feathering or defringe settings change
     useEffect(() => {
         if (cutoutImage && isBgRemoved) {
-            const processed = getFeatheredCutout(cutoutImage, bgEdgeFeather, bgDeFringe);
+            const base = touchupCanvasRef.current || cutoutImage;
+            const processed = getFeatheredCutout(base, bgEdgeFeather, bgDeFringe);
             setProcessedCutout(processed);
         } else {
             setProcessedCutout(null);
@@ -246,6 +383,27 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             setActiveTab(isEventNotice ? 'event' : 'transform');
         }
     }, [enableAiBgRemoval, activeTab, isEventNotice]);
+
+    // Toggle manual brush mode
+    const handleToggleBrush = useCallback(() => {
+        if (!userImage) return;
+        if (!isBrushActive) {
+            if (!isBgRemoved) {
+                setIsBgRemoved(true);
+                setCutoutImage(userImage);
+                initTouchupCanvas(userImage);
+                const processed = getFeatheredCutout(userImage, bgEdgeFeather, bgDeFringe);
+                setProcessedCutout(processed);
+            } else if (!touchupCanvasRef.current) {
+                const base = cutoutImage || userImage;
+                initTouchupCanvas(base);
+            }
+            setIsBrushActive(true);
+            setActiveTab('bg');
+        } else {
+            setIsBrushActive(false);
+        }
+    }, [userImage, isBrushActive, isBgRemoved, cutoutImage, initTouchupCanvas, getFeatheredCutout, bgEdgeFeather, bgDeFringe]);
 
     // Event & Notice Poster Customization States
     const [eventDate, setEventDate] = useState('২১ নভেম্বর ২০২৬, শুক্রবার');
@@ -349,6 +507,9 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                 setOriginalUserImage(img);
                 setCutoutImage(null);
                 setProcessedCutout(null);
+                touchupCanvasRef.current = null;
+                setHasTouchupHistory(false);
+                setIsBrushActive(false);
                 setIsBgRemoved(false);
                 setBgRemovalProgress(0);
                 setIsRemovingBg(false);
@@ -439,6 +600,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                 }
                 setCutoutImage(cutout);
                 setUserImage(cutout);
+                initTouchupCanvas(cutout);
                 setIsBgRemoved(true);
                 setIsRemovingBg(false);
                 setBgRemovalProgress(100);
@@ -461,6 +623,9 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             setUserImage(originalUserImage);
             setCutoutImage(null);
             setProcessedCutout(null);
+            touchupCanvasRef.current = null;
+            setHasTouchupHistory(false);
+            setIsBrushActive(false);
             setIsBgRemoved(false);
             setBgMode('transparent');
         }
@@ -942,14 +1107,28 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         }
     }, [renderCanvas]);
 
-    // Mouse / Touch Dragging for Panning
+    // Mouse / Touch Dragging & Manual Brush Tool Handling
     const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
         if (!userImage) return;
+        if (isBrushActive) {
+            setIsPainting(true);
+            lastBrushPointRef.current = null;
+            applyBrushStroke(e.clientX, e.clientY);
+            return;
+        }
         setIsDragging(true);
         setDragStart({ x: e.clientX - position.x, y: e.clientY - position.y });
     };
 
     const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+        if (isBrushActive) {
+            const rect = e.currentTarget.getBoundingClientRect();
+            setBrushPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+            if (isPainting) {
+                applyBrushStroke(e.clientX, e.clientY);
+            }
+            return;
+        }
         if (!isDragging) return;
         setPosition({
             x: e.clientX - dragStart.x,
@@ -958,11 +1137,33 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     };
 
     const handleMouseUp = () => {
+        if (isBrushActive) {
+            setIsPainting(false);
+            lastBrushPointRef.current = null;
+            return;
+        }
+        setIsDragging(false);
+    };
+
+    const handleMouseLeave = () => {
+        if (isBrushActive) {
+            setIsPainting(false);
+            setBrushPos(null);
+            lastBrushPointRef.current = null;
+            return;
+        }
         setIsDragging(false);
     };
 
     const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
         if (!userImage) return;
+        if (isBrushActive && e.touches.length === 1) {
+            setIsPainting(true);
+            lastBrushPointRef.current = null;
+            const touch = e.touches[0];
+            applyBrushStroke(touch.clientX, touch.clientY);
+            return;
+        }
         if (e.touches.length === 2) {
             setIsDragging(false);
             const dx = e.touches[0].clientX - e.touches[1].clientX;
@@ -979,6 +1180,15 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     };
 
     const handleTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
+        if (isBrushActive && e.touches.length === 1) {
+            const touch = e.touches[0];
+            const rect = e.currentTarget.getBoundingClientRect();
+            setBrushPos({ x: touch.clientX - rect.left, y: touch.clientY - rect.top });
+            if (isPainting) {
+                applyBrushStroke(touch.clientX, touch.clientY);
+            }
+            return;
+        }
         if (e.touches.length === 2 && pinchStartDist) {
             const dx = e.touches[0].clientX - e.touches[1].clientX;
             const dy = e.touches[0].clientY - e.touches[1].clientY;
@@ -997,6 +1207,12 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     };
 
     const handleTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
+        if (isBrushActive) {
+            setIsPainting(false);
+            lastBrushPointRef.current = null;
+            setBrushPos(null);
+            return;
+        }
         if (e.touches.length < 2) {
             setPinchStartDist(null);
         }
@@ -2308,7 +2524,163 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                             </button>
                                         </div>
                                     )}
+
+                                    {/* Alternative: Manual brush directly without AI */}
+                                    {!isBgRemoved && userImage && (
+                                        <div className="pt-2 border-t border-purple-200/60 flex items-center justify-between">
+                                            <span className="text-[10px] text-purple-800 font-medium">
+                                                {language === 'bn' ? 'অথবা এআই ছাড়া নিজে মুছতে চান?' : 'Or want to erase manually?'}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={handleToggleBrush}
+                                                className="px-2.5 py-1 rounded-lg bg-white hover:bg-purple-100/70 border border-purple-200 text-purple-700 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer shadow-2xs"
+                                            >
+                                                <Eraser className="w-3 h-3 text-purple-600" />
+                                                <span>{language === 'bn' ? 'ম্যানুয়াল ব্রাশ' : 'Manual Brush'}</span>
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
+
+                                {/* MANUAL ERASER & RESTORE TOUCH-UP BRUSH */}
+                                {isBgRemoved && (
+                                    <div className={`p-3.5 rounded-2xl border transition-all space-y-3 ${
+                                        isBrushActive
+                                            ? 'bg-gradient-to-br from-purple-50 via-indigo-50/70 to-fuchsia-50/60 border-purple-400 shadow-sm ring-2 ring-purple-300/60'
+                                            : 'bg-white border-slate-200/90 shadow-2xs'
+                                    }`}>
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                                                <Eraser className="w-3.5 h-3.5 text-purple-600" />
+                                                <span>{language === 'bn' ? 'ম্যানুয়াল টাচ-আপ ব্রাশ' : 'Manual Touch-up Brush'}</span>
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={handleToggleBrush}
+                                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                                                    isBrushActive
+                                                        ? 'bg-purple-600 text-white shadow-xs'
+                                                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                                }`}
+                                            >
+                                                <span>{isBrushActive ? (language === 'bn' ? '✓ ব্রাশ চালু' : '✓ Brush Active') : (language === 'bn' ? 'ব্রাশ চালু করুন' : 'Enable Brush')}</span>
+                                            </button>
+                                        </div>
+
+                                        {isBrushActive ? (
+                                            <div className="space-y-3 pt-1 border-t border-purple-100">
+                                                {/* Mode Selector: Erase vs Restore */}
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setBrushMode('erase')}
+                                                        className={`p-2 rounded-xl border flex items-center gap-2 transition-all cursor-pointer ${
+                                                            brushMode === 'erase'
+                                                                ? 'bg-purple-600 text-white border-purple-600 shadow-2xs font-bold'
+                                                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 font-medium'
+                                                        }`}
+                                                    >
+                                                        <Eraser className="w-4 h-4 shrink-0" />
+                                                        <div className="text-left">
+                                                            <div className="text-xs leading-none font-bold">
+                                                                {language === 'bn' ? 'ইরেজার (মুছুন)' : 'Erase'}
+                                                            </div>
+                                                            <div className={`text-[9px] mt-0.5 leading-tight ${brushMode === 'erase' ? 'text-purple-100' : 'text-slate-400'}`}>
+                                                                {language === 'bn' ? 'অবাঞ্ছিত অংশ মুছুন' : 'Remove leftovers'}
+                                                            </div>
+                                                        </div>
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setBrushMode('restore')}
+                                                        className={`p-2 rounded-xl border flex items-center gap-2 transition-all cursor-pointer ${
+                                                            brushMode === 'restore'
+                                                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs font-bold'
+                                                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 font-medium'
+                                                        }`}
+                                                    >
+                                                        <Paintbrush className="w-4 h-4 shrink-0" />
+                                                        <div className="text-left">
+                                                            <div className="text-xs leading-none font-bold">
+                                                                {language === 'bn' ? 'রিস্টোর (ফেরান)' : 'Restore'}
+                                                            </div>
+                                                            <div className={`text-[9px] mt-0.5 leading-tight ${brushMode === 'restore' ? 'text-indigo-100' : 'text-slate-400'}`}>
+                                                                {language === 'bn' ? 'মুছে যাওয়া অংশ আনুন' : 'Recover original'}
+                                                            </div>
+                                                        </div>
+                                                    </button>
+                                                </div>
+
+                                                {/* Brush Size Slider */}
+                                                <div className="space-y-1.5">
+                                                    <div className="flex items-center justify-between text-[11px] text-slate-700 font-semibold">
+                                                        <span>{language === 'bn' ? 'ব্রাশের আকার (Size):' : 'Brush Size:'}</span>
+                                                        <span className="text-[10px] font-mono font-bold text-purple-700 bg-purple-100/70 px-1.5 py-0.5 rounded">
+                                                            {brushSize}px
+                                                        </span>
+                                                    </div>
+                                                    <input
+                                                        type="range"
+                                                        min="5"
+                                                        max="80"
+                                                        step="1"
+                                                        value={brushSize}
+                                                        onChange={(e) => setBrushSize(parseInt(e.target.value))}
+                                                        className="w-full accent-purple-600 cursor-pointer h-1.5 bg-purple-200/70 rounded-lg"
+                                                    />
+                                                    {/* Quick Preset Buttons */}
+                                                    <div className="grid grid-cols-4 gap-1 pt-0.5">
+                                                        {[
+                                                            { label: language === 'bn' ? '১০px' : '10px', val: 10 },
+                                                            { label: language === 'bn' ? '২০px' : '20px', val: 20 },
+                                                            { label: language === 'bn' ? '৩৫px' : '35px', val: 35 },
+                                                            { label: language === 'bn' ? '৫০px' : '50px', val: 50 },
+                                                        ].map((preset) => (
+                                                            <button
+                                                                key={preset.val}
+                                                                type="button"
+                                                                onClick={() => setBrushSize(preset.val)}
+                                                                className={`py-1 rounded-lg text-[10px] font-bold border transition-all ${
+                                                                    brushSize === preset.val
+                                                                        ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+                                                                        : 'bg-white text-slate-600 border-slate-200 hover:bg-purple-50'
+                                                                }`}
+                                                            >
+                                                                {preset.label}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
+                                                {/* Instructions & Reset Button */}
+                                                <div className="p-2 rounded-xl bg-purple-100/60 border border-purple-200/60 text-[10px] text-purple-900 leading-relaxed">
+                                                    💡 {language === 'bn'
+                                                        ? 'ক্যানভাসে ছবির ওপর আঙুল বা মাউস ড্র্যাগ করে নিখুঁতভাবে মুছুন বা ফেরত আনুন।'
+                                                        : 'Drag over the photo on canvas to manually erase or restore details.'}
+                                                </div>
+
+                                                {hasTouchupHistory && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleResetBrush}
+                                                        className="w-full py-1.5 px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+                                                    >
+                                                        <Undo2 className="w-3.5 h-3.5" />
+                                                        <span>{language === 'bn' ? 'ব্রাশ টাচ-আপ রিসেট করুন' : 'Reset Brush Touch-up'}</span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        ) : (
+                                            <p className="text-[10px] text-slate-500 leading-tight">
+                                                {language === 'bn'
+                                                    ? 'এআই কাটআউট থেকে কোনো অবাঞ্ছিত ব্যাকগ্রাউন্ড কণা মুছতে বা জামা-চুলের কোনো অংশ ফেরত আনতে ব্রাশ চালু করুন।'
+                                                    : 'Enable brush to touch up leftover background pixels or restore clothing/hair edges.'}
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
 
                                 {/* EDGE SMOOTHING & DE-FRINGE TUNING CONTROLS (Options 1 & 2) */}
                                 {isBgRemoved && (
@@ -2535,24 +2907,43 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                         <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-2 sm:p-6 flex flex-col items-center justify-center relative overflow-hidden">
                             {/* Canvas Container with Checkerboard background */}
                             <div 
-                                className="relative rounded-2xl overflow-hidden shadow-xl max-w-full touch-none select-none cursor-grab active:cursor-grabbing border-2 sm:border-4 border-white"
+                                className={`relative rounded-2xl overflow-hidden shadow-xl max-w-full touch-none select-none border-2 sm:border-4 border-white ${
+                                    isBrushActive ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
+                                }`}
                                 style={{
                                     backgroundImage: 'radial-gradient(#cbd5e1 1px, transparent 1px)',
                                     backgroundSize: '16px 16px',
                                     backgroundColor: '#F8FAFC',
                                 }}
                             >
-                                <canvas
-                                    ref={canvasRef}
-                                    onMouseDown={handleMouseDown}
-                                    onMouseMove={handleMouseMove}
-                                    onMouseUp={handleMouseUp}
-                                    onMouseLeave={handleMouseUp}
-                                    onTouchStart={handleTouchStart}
-                                    onTouchMove={handleTouchMove}
-                                    onTouchEnd={handleTouchEnd}
-                                    className="max-h-[380px] sm:max-h-[560px] max-w-full object-contain mx-auto touch-none select-none cursor-move"
-                                />
+                                <div className="relative inline-block leading-none">
+                                    <canvas
+                                        ref={canvasRef}
+                                        onMouseDown={handleMouseDown}
+                                        onMouseMove={handleMouseMove}
+                                        onMouseUp={handleMouseUp}
+                                        onMouseLeave={handleMouseLeave}
+                                        onTouchStart={handleTouchStart}
+                                        onTouchMove={handleTouchMove}
+                                        onTouchEnd={handleTouchEnd}
+                                        className={`max-h-[380px] sm:max-h-[560px] max-w-full object-contain mx-auto touch-none select-none block ${
+                                            isBrushActive ? 'cursor-crosshair' : 'cursor-move'
+                                        }`}
+                                    />
+
+                                    {/* Floating Brush Ring Cursor */}
+                                    {isBrushActive && brushPos && (
+                                        <div
+                                            className="pointer-events-none absolute rounded-full border-2 border-purple-500 bg-purple-500/20 -translate-x-1/2 -translate-y-1/2 z-30 transition-none shadow-xs"
+                                            style={{
+                                                left: `${brushPos.x}px`,
+                                                top: `${brushPos.y}px`,
+                                                width: `${brushSize}px`,
+                                                height: `${brushSize}px`,
+                                            }}
+                                        />
+                                    )}
+                                </div>
 
                                 {/* Upload Prompt Overlay if no user photo loaded yet */}
                                 {!userImage && (
@@ -2616,12 +3007,25 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                 {userImage ? (
                                     <>
                                         <p className="text-[11px] font-medium text-slate-500 flex items-center justify-center gap-1.5 select-none text-center">
-                                            <Move className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                                            <span>
-                                                {language === 'bn'
-                                                    ? '👆 ফ্রেমের ওপর আঙুল বা মাউস দিয়ে টেনে ছবি ঠিক জায়গায় বসান'
-                                                    : 'Drag your photo with touch or mouse to position it nicely'}
-                                            </span>
+                                            {isBrushActive ? (
+                                                <>
+                                                    <Eraser className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                                                    <span className="text-purple-700 font-bold">
+                                                        {language === 'bn'
+                                                            ? `ব্রাশ মোড চালু (${brushMode === 'erase' ? '🧹 অতিরিক্ত অংশ মুছতে' : '🖌️ মুছে যাওয়া অংশ ফেরাতে'} ছবির ওপর ড্র্যাগ করুন)`
+                                                            : `Brush mode on (${brushMode === 'erase' ? 'Drag on photo to erase leftovers' : 'Drag on photo to restore details'})`}
+                                                    </span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Move className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                                                    <span>
+                                                        {language === 'bn'
+                                                            ? '👆 ফ্রেমের ওপর আঙুল বা মাউস দিয়ে টেনে ছবি ঠিক জায়গায় বসান'
+                                                            : 'Drag your photo with touch or mouse to position it nicely'}
+                                                    </span>
+                                                </>
+                                            )}
                                         </p>
 
                                         {/* Quick Action Toolbar directly under Canvas */}
@@ -2666,6 +3070,27 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                                             <span>{language === 'bn' ? '✨ ব্যাকগ্রাউন্ড সরান' : '✨ Remove BG'}</span>
                                                         </>
                                                     )}
+                                                </button>
+                                            )}
+
+                                            {/* Quick Manual Eraser Brush Shortcut */}
+                                            {enableAiBgRemoval && (
+                                                <button
+                                                    type="button"
+                                                    onClick={handleToggleBrush}
+                                                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all active:scale-95 shadow-2xs shrink-0 whitespace-nowrap cursor-pointer ${
+                                                        isBrushActive
+                                                            ? 'bg-purple-600 text-white shadow-purple-600/30 ring-2 ring-purple-400'
+                                                            : 'bg-white text-purple-700 border border-purple-200 hover:bg-purple-50'
+                                                    }`}
+                                                    title={language === 'bn' ? 'ম্যানুয়াল ইরেজার/রিস্টোর ব্রাশ' : 'Manual Eraser & Restore Brush'}
+                                                >
+                                                    <Eraser className="w-3.5 h-3.5 shrink-0" />
+                                                    <span>
+                                                        {isBrushActive
+                                                            ? (language === 'bn' ? 'ব্রাশ চালু' : 'Brush Active')
+                                                            : (language === 'bn' ? '🧹 ম্যানুয়াল ব্রাশ' : '🧹 Eraser Brush')}
+                                                    </span>
                                                 </button>
                                             )}
 

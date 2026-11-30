@@ -509,17 +509,30 @@ export default function AdminAdvertisements({
 
                                     {/* Action Bar */}
                                     <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
-                                        <button
-                                            type="button"
-                                            onClick={() => handleToggle(ad.id)}
-                                            className={`text-xs font-bold px-3 py-1.5 rounded-xl transition-all ${
-                                                ad.is_active
-                                                    ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
-                                                    : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                                            }`}
-                                        >
-                                            {ad.is_active ? 'নিষ্ক্রিয় করুন' : 'সক্রিয় করুন'}
-                                        </button>
+                                        <div className="flex items-center gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleToggle(ad.id)}
+                                                className={`text-xs font-bold px-3 py-1.5 rounded-xl transition-all ${
+                                                    ad.is_active
+                                                        ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+                                                        : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                                                }`}
+                                            >
+                                                {ad.is_active ? 'নিষ্ক্রিয় করুন' : 'সক্রিয় করুন'}
+                                            </button>
+
+                                            <a
+                                                href={ad.slot === 'explore_in_feed' ? '/explore?preview_ad=1' : '/?preview_ad=1'}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="px-2.5 py-1.5 text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-xl text-xs font-bold flex items-center gap-1 transition-all"
+                                                title="সাইটে সরাসরি লাইভ দেখুন"
+                                            >
+                                                <Eye className="w-3.5 h-3.5" />
+                                                <span>লাইভ টেস্ট</span>
+                                            </a>
+                                        </div>
 
                                         <div className="flex items-center gap-1">
                                             <button

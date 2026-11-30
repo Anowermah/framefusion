@@ -195,10 +195,12 @@ class Advertisement extends Model
         return $query->where('is_active', true)
             ->where(function ($q) use ($now) {
                 $q->whereNull('start_date')
+                  ->orWhere('start_date', '')
                   ->orWhere('start_date', '<=', $now->copy()->endOfDay());
             })
             ->where(function ($q) use ($now) {
                 $q->whereNull('end_date')
+                  ->orWhere('end_date', '')
                   ->orWhere('end_date', '>=', $now->copy()->startOfDay());
             })
             ->orderBy('order', 'asc')

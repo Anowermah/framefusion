@@ -12,15 +12,18 @@ export default function StickyFooterAd() {
         if (stickyAds.length === 0) return;
 
         const candidateAd = stickyAds[0];
-        const isMobile = window.innerWidth < 768;
+        const isMobile = typeof window !== 'undefined' ? window.innerWidth < 768 : false;
+        const isPreview = typeof window !== 'undefined' && (window.location.search.includes('preview_ad') || window.location.search.includes('test_ad'));
 
-        if (candidateAd.device_target === 'desktop' && isMobile) return;
-        if (candidateAd.device_target === 'mobile' && !isMobile) return;
+        if (!isPreview) {
+            if (candidateAd.device_target === 'desktop' && isMobile) return;
+            if (candidateAd.device_target === 'mobile' && !isMobile) return;
 
-        const sessionKey = `ad_sticky_dismissed_${candidateAd.id}`;
-        if (sessionStorage.getItem(sessionKey)) {
-            setIsDismissed(true);
-            return;
+            const sessionKey = `ad_sticky_dismissed_${candidateAd.id}`;
+            if (sessionStorage.getItem(sessionKey)) {
+                setIsDismissed(true);
+                return;
+            }
         }
 
         setAd(candidateAd);

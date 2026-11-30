@@ -34,7 +34,7 @@ export default function AdSlot({
     const { active_ads } = usePage().props as { active_ads?: Record<string, AdData[]> };
     const containerRef = useRef<HTMLDivElement>(null);
     const [hasImpressionRecorded, setHasImpressionRecorded] = useState(false);
-    const [isMobile, setIsMobile] = useState(false);
+    const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' ? window.innerWidth < 768 : false);
 
     // Pick ad from props or global shared active_ads
     const adsForSlot = active_ads?.[slot] || [];

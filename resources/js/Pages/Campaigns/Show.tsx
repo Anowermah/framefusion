@@ -89,12 +89,59 @@ export default function Show({
     const [captionCopied, setCaptionCopied] = useState(false);
     const qrCanvasRef = useRef<HTMLDivElement>(null);
 
-    // Community Showcase States & Handlers
-    const [supportersList, setSupportersList] = useState<SupporterShowcaseItem[]>(showcaseSupporters);
+    // Community Showcase States & Handlers - Synchronous instant initialization from storage for zero blank state
+    const [supportersList, setSupportersList] = useState<SupporterShowcaseItem[]>(() => {
+        let initialList = Array.isArray(showcaseSupporters) ? [...showcaseSupporters] : [];
+        try {
+            // 1. Check all_recent_supporters first
+            const rawAll = sessionStorage.getItem(`all_recent_supporters_${campaign.id}`);
+            if (rawAll) {
+                const allRecent = JSON.parse(rawAll);
+                if (Array.isArray(allRecent)) {
+                    for (const r of allRecent) {
+                        if (r && r.photo_url && !initialList.some(s => s.id === r.id || (s.photo_url && s.photo_url === r.photo_url))) {
+                            initialList.unshift(r);
+                        }
+                    }
+                }
+            }
+            // 2. Check recent_supporter
+            const rawStored = sessionStorage.getItem(`recent_supporter_${campaign.id}`);
+            if (rawStored) {
+                const recentItem = JSON.parse(rawStored);
+                if (recentItem && recentItem.photo_url && !initialList.some(s => s.id === recentItem.id || (s.photo_url && s.photo_url === recentItem.photo_url))) {
+                    initialList.unshift(recentItem);
+                }
+            }
+            // 3. Fallback to localStorage if sessionStorage was cleared
+            if (initialList.length === 0) {
+                const rawLocal = localStorage.getItem(`recent_supporter_${campaign.id}`);
+                if (rawLocal) {
+                    const localItem = JSON.parse(rawLocal);
+                    if (localItem && localItem.photo_url) {
+                        initialList.unshift(localItem);
+                    }
+                }
+            }
+        } catch (e) {}
+        return initialList;
+    });
     const [pendingList, setPendingList] = useState<any[]>(pendingSupporters);
     const [likedIds, setLikedIds] = useState<Set<number>>(new Set());
     const [previewPhoto, setPreviewPhoto] = useState<SupporterShowcaseItem | null>(null);
     const [activeFilter, setActiveFilter] = useState<'all' | 'popular'>('all');
+
+    // Smooth scroll to community wall if navigated with #community-wall
+    useEffect(() => {
+        if (window.location.hash === '#community-wall') {
+            const el = document.getElementById('community-wall');
+            if (el) {
+                setTimeout(() => {
+                    el.scrollIntoView({ behavior: 'smooth' });
+                }, 150);
+            }
+        }
+    }, []);
 
     // Keep supporters list synced with server, session storage, and props
     useEffect(() => {
@@ -102,31 +149,68 @@ export default function Show({
 
         // Check if user just framed a photo in this session
         try {
+            const rawAll = sessionStorage.getItem(`all_recent_supporters_${campaign.id}`);
+            if (rawAll) {
+                const allRecent = JSON.parse(rawAll);
+                if (Array.isArray(allRecent)) {
+                    for (const r of allRecent) {
+                        if (r && r.photo_url && !initialList.some(s => s.id === r.id || (s.photo_url && s.photo_url === r.photo_url))) {
+                            initialList.unshift(r);
+                        }
+                    }
+                }
+            }
             const rawStored = sessionStorage.getItem(`recent_supporter_${campaign.id}`);
             if (rawStored) {
                 const recentItem = JSON.parse(rawStored);
-                if (recentItem && recentItem.photo_url && !initialList.some(s => s.id === recentItem.id)) {
-                    initialList = [recentItem, ...initialList];
+                if (recentItem && recentItem.photo_url && !initialList.some(s => s.id === recentItem.id || (s.photo_url && s.photo_url === recentItem.photo_url))) {
+                    initialList.unshift(recentItem);
+                }
+            }
+            if (initialList.length === 0) {
+                const rawLocal = localStorage.getItem(`recent_supporter_${campaign.id}`);
+                if (rawLocal) {
+                    const localItem = JSON.parse(rawLocal);
+                    if (localItem && localItem.photo_url) {
+                        initialList.unshift(localItem);
+                    }
                 }
             }
         } catch (e) {}
 
-        setSupportersList(initialList);
+        setSupportersList(prev => {
+            const map = new Map();
+            for (const item of [...prev, ...initialList]) {
+                if (item && item.photo_url) {
+                    const key = item.id || item.photo_url;
+                    if (!map.has(key)) {
+                        map.set(key, item);
+                    }
+                }
+            }
+            return Array.from(map.values());
+        });
         setPendingList(pendingSupporters || []);
 
-        // Also fetch fresh published supporters list from server in background
-        fetch(`/campaigns/${campaign.id}/supporters`, { headers: { Accept: 'application/json' } })
-            .then(res => res.json())
-            .then(data => {
-                if (data?.success && Array.isArray(data.supporters) && data.supporters.length > 0) {
-                    setSupportersList(prev => {
-                        const incomingIds = new Set(data.supporters.map((s: any) => s.id));
-                        const sessionOnly = prev.filter(p => !incomingIds.has(p.id));
-                        return [...sessionOnly, ...data.supporters];
-                    });
-                }
-            })
-            .catch(() => {});
+        // Also fetch fresh published supporters list from server in background with retry
+        const fetchSupporters = () => {
+            fetch(`/campaigns/${campaign.id}/supporters`, { headers: { Accept: 'application/json' } })
+                .then(res => res.json())
+                .then(data => {
+                    if (data?.success && Array.isArray(data.supporters) && data.supporters.length > 0) {
+                        setSupportersList(prev => {
+                            const incomingIds = new Set(data.supporters.map((s: any) => s.id));
+                            const localOnly = prev.filter(p => !incomingIds.has(p.id) && typeof p.id === 'string');
+                            return [...localOnly, ...data.supporters];
+                        });
+                    }
+                })
+                .catch(() => {});
+        };
+
+        fetchSupporters();
+        const retryTimer = setTimeout(fetchSupporters, 2000);
+        return () => clearTimeout(retryTimer);
     }, [showcaseSupporters, pendingSupporters, campaign.id]);
 
     const handleLikeSupporter = async (supporterId: number) => {

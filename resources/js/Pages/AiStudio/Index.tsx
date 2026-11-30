@@ -123,7 +123,35 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
             }
         } catch (e) {
             console.warn('AiStudio chat API fallback:', e);
-            const fallbackList = (featuredCampaigns || []).slice(0, 4);
+            let fallbackList = (featuredCampaigns || []).slice(0, 4);
+            if (fallbackList.length === 0) {
+                fallbackList = [
+                    {
+                        id: 1,
+                        title: 'Bangladesh Independence Day',
+                        title_bn: 'মহান স্বাধীনতা ও জাতীয় দিবস',
+                        slug: 'bangladesh-independence-day',
+                        thumbnail_url: '/storage/frames/bangladesh-independence.png',
+                        frame_url: '/storage/frames/bangladesh-independence.png',
+                    },
+                    {
+                        id: 2,
+                        title: 'Class of 2026 Graduation Pride',
+                        title_bn: 'ক্লাস অফ ২০২৬ গ্র্যাজুয়েশন সেলিব্রেশন',
+                        slug: 'class-of-2026-graduation-pride',
+                        thumbnail_url: '/storage/frames/graduation-2026.png',
+                        frame_url: '/storage/frames/graduation-2026.png',
+                    },
+                    {
+                        id: 6,
+                        title: 'Eid Mubarak Festive Greetings',
+                        title_bn: 'ঈদ মোবারক শুভেচ্ছা ও আনন্দবার্তা',
+                        slug: 'eid-mubarak-festive-greetings',
+                        thumbnail_url: '/storage/frames/eid-mubarak.png',
+                        frame_url: '/storage/frames/eid-mubarak.png',
+                    },
+                ];
+            }
 
             let fallbackReply = '';
             if (/(জন্মদিন|birthday|bday|জন্মদিনের)/i.test(query)) {

@@ -185,6 +185,25 @@ class AppServiceProvider extends ServiceProvider
                 \Illuminate\Support\Facades\Log::warning('Supporters schema auto-heal: ' . $e->getMessage());
             }
 
+            // Ensure any existing supporters with empty/null status are published
+            try {
+                if (Schema::hasTable('campaign_supporters')) {
+                    \Illuminate\Support\Facades\DB::table('campaign_supporters')
+                        ->whereNull('status')
+                        ->orWhere('status', '')
+                        ->update(['status' => 'published']);
+                }
+            } catch (\Throwable $e) {}
+
+            try {
+                if (Schema::hasTable('campaigns')) {
+                    \Illuminate\Support\Facades\DB::table('campaigns')
+                        ->whereNull('showcase_mode')
+                        ->orWhere('showcase_mode', '')
+                        ->update(['showcase_mode' => 'instant']);
+                }
+            } catch (\Throwable $e) {}
+
             try {
                 if (Schema::hasTable('campaign_frames')) {
                     Schema::table('campaign_frames', function (Blueprint $table) {

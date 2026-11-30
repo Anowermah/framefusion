@@ -147,15 +147,14 @@ class CampaignController extends Controller
         $pendingSupporters = [];
         if (Schema::hasTable('campaign_supporters')) {
             $showcaseSupporters = CampaignSupporter::where('campaign_id', $campaign->id)
+                ->whereNotNull('photo_url')
+                ->where('photo_url', '!=', '')
                 ->where(function ($q) {
                     $q->where('status', 'published')
+                      ->orWhere('status', 'instant')
                       ->orWhereNull('status')
                       ->orWhere('status', '');
                 })
-                ->where('status', '!=', 'pending')
-                ->where('status', '!=', 'hidden')
-                ->whereNotNull('photo_url')
-                ->where('photo_url', '!=', '')
                 ->latest()
                 ->take(30)
                 ->get()
@@ -386,15 +385,14 @@ class CampaignController extends Controller
         }
 
         $supporters = CampaignSupporter::where('campaign_id', $id)
+            ->whereNotNull('photo_url')
+            ->where('photo_url', '!=', '')
             ->where(function ($q) {
                 $q->where('status', 'published')
+                  ->orWhere('status', 'instant')
                   ->orWhereNull('status')
                   ->orWhere('status', '');
             })
-            ->where('status', '!=', 'pending')
-            ->where('status', '!=', 'hidden')
-            ->whereNotNull('photo_url')
-            ->where('photo_url', '!=', '')
             ->latest()
             ->take(30)
             ->get()
@@ -493,21 +491,25 @@ class CampaignController extends Controller
                 // 2. Handle base64 thumbnail string (fallback or JSON API)
                 elseif ($request->filled('framed_photo_base64')) {
                     $base64 = $request->input('framed_photo_base64');
+                    $ext = 'jpg';
+                    $data = $base64;
                     if (str_contains($base64, ';base64,')) {
-                        [$header, $data] = explode(';base64,', $base64, 2);
-                        preg_match('/data:image\/(\w+)/', $header, $typeMatch);
-                        $ext = !empty($typeMatch[1]) ? strtolower($typeMatch[1]) : 'jpg';
-                        if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp'])) {
-                            $ext = 'jpg';
+                        [$header, $bodyData] = explode(';base64,', $base64, 2);
+                        if (preg_match('/data:image\/(\w+)/', $header, $typeMatch)) {
+                            $ext = strtolower($typeMatch[1]);
                         }
-                        $data = str_replace(' ', '+', $data);
-                        $decoded = base64_decode($data);
-                        if ($decoded) {
-                            $filename = time() . '_' . uniqid() . '.' . $ext;
-                            file_put_contents($pubDir . '/' . $filename, $decoded);
-                            file_put_contents($storageDir . '/' . $filename, $decoded);
-                            $photoUrl = '/storage/supporters/' . $filename;
-                        }
+                        $data = $bodyData;
+                    }
+                    if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp'])) {
+                        $ext = 'jpg';
+                    }
+                    $data = str_replace(' ', '+', $data);
+                    $decoded = base64_decode($data);
+                    if ($decoded) {
+                        $filename = time() . '_' . uniqid() . '.' . $ext;
+                        file_put_contents($pubDir . '/' . $filename, $decoded);
+                        file_put_contents($storageDir . '/' . $filename, $decoded);
+                        $photoUrl = '/storage/supporters/' . $filename;
                     }
                 }
             }

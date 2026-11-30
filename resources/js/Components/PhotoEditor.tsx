@@ -819,6 +819,47 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                     colors: ['#635BFF', '#8B5CF6', '#FF6B8A', '#10B981', '#F59E0B'],
                 });
 
+                // Generate lightweight thumbnail base64 for instant client display & fallback upload
+                let localThumbUrl = '';
+                try {
+                    const thumbCanvas = document.createElement('canvas');
+                    thumbCanvas.width = 400;
+                    thumbCanvas.height = Math.round(400 * (exportCanvas.height / exportCanvas.width));
+                    const tCtx = thumbCanvas.getContext('2d');
+                    if (tCtx) {
+                        tCtx.drawImage(exportCanvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
+                        localThumbUrl = thumbCanvas.toDataURL('image/jpeg', 0.85);
+                    }
+                } catch (e) {
+                    console.warn('Thumbnail generation warning:', e);
+                }
+
+                const displayPhotoUrl = localThumbUrl || url;
+                const instantSupporter = {
+                    id: 'temp-' + Date.now(),
+                    campaign_id: campaign.id,
+                    supporter_name: supporterName || (language === 'bn' ? 'সদ্য ফ্রেম তৈরি করেছেন' : 'Recent Supporter'),
+                    photo_url: displayPhotoUrl,
+                    status: 'published',
+                    likes_count: 0,
+                    is_featured: false,
+                    time_ago: language === 'bn' ? 'এইমাত্র' : 'Just now',
+                    created_at: new Date().toISOString(),
+                };
+
+                // Synchronously save to sessionStorage & localStorage BEFORE showing modal or opening links
+                try {
+                    sessionStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(instantSupporter));
+                    localStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(instantSupporter));
+
+                    const existingStr = sessionStorage.getItem(`all_recent_supporters_${campaign.id}`) || '[]';
+                    const existingList = JSON.parse(existingStr);
+                    const updatedList = [instantSupporter, ...(Array.isArray(existingList) ? existingList : [])].slice(0, 10);
+                    sessionStorage.setItem(`all_recent_supporters_${campaign.id}`, JSON.stringify(updatedList));
+                } catch (e) {
+                    console.warn('Supporter storage write error:', e);
+                }
+
                 // Upload framed photo to backend for Community Supporters Showcase
                 if (shareToGallery) {
                     const formData = new FormData();
@@ -831,20 +872,8 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                     if (blob) {
                         formData.append('framed_photo', blob, `supporter-${campaign.id}.jpg`);
                     }
-
-                    // 2. Also generate lightweight thumbnail base64 if canvas is origin-clean
-                    try {
-                        const thumbCanvas = document.createElement('canvas');
-                        thumbCanvas.width = 400;
-                        thumbCanvas.height = Math.round(400 * (exportCanvas.height / exportCanvas.width));
-                        const tCtx = thumbCanvas.getContext('2d');
-                        if (tCtx) {
-                            tCtx.drawImage(exportCanvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
-                            const thumbBase64 = thumbCanvas.toDataURL('image/jpeg', 0.85);
-                            formData.append('framed_photo_base64', thumbBase64);
-                        }
-                    } catch (e) {
-                        console.warn('Thumbnail generation warning:', e);
+                    if (localThumbUrl) {
+                        formData.append('framed_photo_base64', localThumbUrl);
                     }
 
                     fetch(`/campaigns/${campaign.id}/generate`, {
@@ -854,6 +883,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                             'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as any)?.content || '',
                         },
                         body: formData,
+                        keepalive: true, // Guarantees browser completes upload even if page navigates
                     })
                     .then(res => res.json())
                     .then(data => {
@@ -863,6 +893,18 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                         if (data?.supporter) {
                             try {
                                 sessionStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(data.supporter));
+                                localStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(data.supporter));
+
+                                const raw = sessionStorage.getItem(`all_recent_supporters_${campaign.id}`);
+                                if (raw) {
+                                    const list = JSON.parse(raw);
+                                    if (Array.isArray(list)) {
+                                        const replaced = list.map((item: any) => 
+                                            item.id === instantSupporter.id ? data.supporter : item
+                                        );
+                                        sessionStorage.setItem(`all_recent_supporters_${campaign.id}`, JSON.stringify(replaced));
+                                    }
+                                }
                             } catch (e) {}
                         }
                     })

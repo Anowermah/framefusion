@@ -115,6 +115,48 @@ export default function AiChatWidget() {
             }
         }
 
+        // Guaranteed fallback frames if pool is empty
+        if (uniquePool.length === 0) {
+            uniquePool.push(
+                {
+                    id: 1,
+                    title: 'Bangladesh Independence Day',
+                    title_bn: 'মহান স্বাধীনতা ও জাতীয় দিবস',
+                    slug: 'bangladesh-independence-day',
+                    thumbnail_url: '/storage/frames/bangladesh-independence.png',
+                    frame_url: '/storage/frames/bangladesh-independence.png',
+                    tags: 'independence,bangladesh,26march,freedom,victory',
+                },
+                {
+                    id: 2,
+                    title: 'Class of 2026 Graduation Pride',
+                    title_bn: 'ক্লাস অফ ২০২৬ গ্র্যাজুয়েশন সেলিব্রেশন',
+                    slug: 'class-of-2026-graduation-pride',
+                    thumbnail_url: '/storage/frames/graduation-2026.png',
+                    frame_url: '/storage/frames/graduation-2026.png',
+                    tags: 'graduation,convocation,classof2026,university',
+                },
+                {
+                    id: 6,
+                    title: 'Eid Mubarak Festive Greetings',
+                    title_bn: 'ঈদ মোবারক শুভেচ্ছা ও আনন্দবার্তা',
+                    slug: 'eid-mubarak-festive-greetings',
+                    thumbnail_url: '/storage/frames/eid-mubarak.png',
+                    frame_url: '/storage/frames/eid-mubarak.png',
+                    tags: 'eid,mubarak,celebration,festive,islamic',
+                },
+                {
+                    id: 99,
+                    title: 'Juma\'ar Khutbah & Event Poster',
+                    title_bn: 'পবিত্র জুম\'আর খুতবা ও মাহফিল পোস্টার ফ্রেম',
+                    slug: 'jumar-khutbah-event-poster',
+                    thumbnail_url: '/storage/frames/juma-khutbah-template.png',
+                    frame_url: '/storage/frames/juma-khutbah-template.png',
+                    tags: 'juma,khutbah,islamic,event,poster,notice,mahfil',
+                }
+            );
+        }
+
         try {
             const res = await fetch('/api/ai/chat', {
                 method: 'POST',

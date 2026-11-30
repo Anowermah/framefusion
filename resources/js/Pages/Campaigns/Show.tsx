@@ -794,7 +794,17 @@ export default function Show({
                     {supportersList.length > 0 ? (
                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-5">
                             {[...supportersList]
-                                .sort((a, b) => activeFilter === 'popular' ? (b.likes_count - a.likes_count) : (b.id - a.id))
+                                .sort((a, b) => {
+                                    if (activeFilter === 'popular') {
+                                        return (b.likes_count || 0) - (a.likes_count || 0);
+                                    }
+                                    const bNum = typeof b.id === 'number' ? b.id : 0;
+                                    const aNum = typeof a.id === 'number' ? a.id : 0;
+                                    if (bNum && aNum) return bNum - aNum;
+                                    if (typeof b.id === 'string' && b.id.startsWith('temp-')) return -1;
+                                    if (typeof a.id === 'string' && a.id.startsWith('temp-')) return 1;
+                                    return 0;
+                                })
                                 .map((supporter) => (
                                     <div 
                                         key={supporter.id} 
@@ -810,6 +820,10 @@ export default function Show({
                                                 alt={supporter.supporter_name} 
                                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
                                                 loading="lazy"
+                                                onError={(e) => {
+                                                    // Fallback if image path was moved or temporarily unreachable
+                                                    (e.currentTarget as HTMLImageElement).src = campaign.frame_url || '/images/placeholder.png';
+                                                }}
                                             />
                                             <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
                                                 <span className="p-2 rounded-full bg-black/40 backdrop-blur-xs">

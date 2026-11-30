@@ -7,9 +7,9 @@ import {
     CheckCircle2, Share2, ArrowLeft, Eye, ShieldCheck,
     Type, Copy, Check, MessageCircle, Layers,
     Calendar, Clock, MapPin, User, Award, FileText,
-    Palette, Minus, Plus, X
+    Palette, Minus, Plus, X, Loader2
 } from 'lucide-react';
-import { Link, usePage } from '@inertiajs/react';
+import { Link, usePage, router } from '@inertiajs/react';
 import { DEFAULT_SLOTS_CONFIG, SlotsConfig, getShapeBorderRadius } from './SlotConfigurator';
 
 interface CampaignProps {
@@ -138,6 +138,8 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const [shareToGallery, setShareToGallery] = useState(true);
     const [supporterName, setSupporterName] = useState((usePage().props as any)?.auth?.user?.name || '');
     const [showcaseSubmittedStatus, setShowcaseSubmittedStatus] = useState<string | null>(null);
+    const [isUploadingShowcase, setIsUploadingShowcase] = useState(false);
+    const uploadPromiseRef = useRef<Promise<any> | null>(null);
 
     // Close modal on Escape key press
     useEffect(() => {
@@ -830,22 +832,24 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                     colors: ['#635BFF', '#8B5CF6', '#FF6B8A', '#10B981', '#F59E0B'],
                 });
 
-                // Generate lightweight thumbnail base64 for instant client display & fallback upload
-                let localThumbUrl = '';
+                // Generate high quality showcase image (~40-60KB JPEG) for community wall
+                let showcaseBase64 = '';
                 try {
                     const thumbCanvas = document.createElement('canvas');
-                    thumbCanvas.width = 400;
-                    thumbCanvas.height = Math.round(400 * (exportCanvas.height / exportCanvas.width));
+                    const maxDim = 800;
+                    const scale = Math.min(1, maxDim / Math.max(exportCanvas.width, exportCanvas.height));
+                    thumbCanvas.width = Math.round(exportCanvas.width * scale);
+                    thumbCanvas.height = Math.round(exportCanvas.height * scale);
                     const tCtx = thumbCanvas.getContext('2d');
                     if (tCtx) {
                         tCtx.drawImage(exportCanvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
-                        localThumbUrl = thumbCanvas.toDataURL('image/jpeg', 0.85);
+                        showcaseBase64 = thumbCanvas.toDataURL('image/jpeg', 0.85);
                     }
                 } catch (e) {
-                    console.warn('Thumbnail generation warning:', e);
+                    console.warn('Showcase thumb generation warning:', e);
                 }
 
-                const displayPhotoUrl = localThumbUrl || url;
+                const displayPhotoUrl = showcaseBase64 || url;
                 const instantSupporter = {
                     id: 'temp-' + Date.now(),
                     campaign_id: campaign.id,
@@ -858,7 +862,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                     created_at: new Date().toISOString(),
                 };
 
-                // Synchronously save to sessionStorage & localStorage BEFORE showing modal or opening links
+                // Synchronously save to sessionStorage & localStorage for zero-lag instant preview
                 try {
                     sessionStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(instantSupporter));
                     localStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(instantSupporter));
@@ -871,55 +875,75 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                     console.warn('Supporter storage write error:', e);
                 }
 
-                // Upload framed photo to backend for Community Supporters Showcase
+                // Upload framed photo to backend for Community Supporters Showcase (Standard fetch without keepalive limit)
                 if (shareToGallery) {
-                    const formData = new FormData();
-                    formData.append('share_to_showcase', '1');
-                    formData.append('supporter_name', supporterName || '');
-                    formData.append('format', exportFormat);
-                    formData.append('quality', exportQuality);
+                    setIsUploadingShowcase(true);
+                    setShowcaseSubmittedStatus(null);
 
-                    // 1. Primary: Send blob directly as binary file (100% reliable)
-                    if (blob) {
-                        formData.append('framed_photo', blob, `supporter-${campaign.id}.jpg`);
-                    }
-                    if (localThumbUrl) {
-                        formData.append('framed_photo_base64', localThumbUrl);
-                    }
+                    const performUpload = async () => {
+                        try {
+                            const formData = new FormData();
+                            formData.append('share_to_showcase', '1');
+                            formData.append('supporter_name', supporterName || '');
+                            formData.append('format', exportFormat);
+                            formData.append('quality', exportQuality);
 
-                    fetch(`/campaigns/${campaign.id}/generate`, {
-                        method: 'POST',
-                        headers: {
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as any)?.content || '',
-                        },
-                        body: formData,
-                        keepalive: true, // Guarantees browser completes upload even if page navigates
-                    })
-                    .then(res => res.json())
-                    .then(data => {
-                        if (data?.showcase_status) {
-                            setShowcaseSubmittedStatus(data.showcase_status);
-                        }
-                        if (data?.supporter) {
-                            try {
-                                sessionStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(data.supporter));
-                                localStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(data.supporter));
-
-                                const raw = sessionStorage.getItem(`all_recent_supporters_${campaign.id}`);
-                                if (raw) {
-                                    const list = JSON.parse(raw);
-                                    if (Array.isArray(list)) {
-                                        const replaced = list.map((item: any) => 
-                                            item.id === instantSupporter.id ? data.supporter : item
-                                        );
-                                        sessionStorage.setItem(`all_recent_supporters_${campaign.id}`, JSON.stringify(replaced));
+                            // Send optimized binary JPEG blob and base64 fallback
+                            if (showcaseBase64) {
+                                formData.append('framed_photo_base64', showcaseBase64);
+                                try {
+                                    const byteString = atob(showcaseBase64.split(',')[1]);
+                                    const ab = new ArrayBuffer(byteString.length);
+                                    const ia = new Uint8Array(ab);
+                                    for (let i = 0; i < byteString.length; i++) {
+                                        ia[i] = byteString.charCodeAt(i);
                                     }
-                                }
-                            } catch (e) {}
+                                    const b = new Blob([ab], { type: 'image/jpeg' });
+                                    formData.append('framed_photo', b, `supporter-${campaign.id}.jpg`);
+                                } catch (e) {}
+                            } else if (blob) {
+                                formData.append('framed_photo', blob, `supporter-${campaign.id}.jpg`);
+                            }
+
+                            const res = await fetch(`/campaigns/${campaign.id}/generate`, {
+                                method: 'POST',
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as any)?.content || '',
+                                },
+                                body: formData,
+                            });
+                            const data = await res.json();
+                            if (data?.showcase_status) {
+                                setShowcaseSubmittedStatus(data.showcase_status);
+                            }
+                            if (data?.supporter) {
+                                try {
+                                    sessionStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(data.supporter));
+                                    localStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(data.supporter));
+
+                                    const raw = sessionStorage.getItem(`all_recent_supporters_${campaign.id}`);
+                                    if (raw) {
+                                        const list = JSON.parse(raw);
+                                        if (Array.isArray(list)) {
+                                            const replaced = list.map((item: any) => 
+                                                item.id === instantSupporter.id ? data.supporter : item
+                                            );
+                                            sessionStorage.setItem(`all_recent_supporters_${campaign.id}`, JSON.stringify(replaced));
+                                        }
+                                    }
+                                } catch (e) {}
+                            }
+                            return data;
+                        } catch (err) {
+                            console.warn('Showcase upload error:', err);
+                            setShowcaseSubmittedStatus('error');
+                        } finally {
+                            setIsUploadingShowcase(false);
                         }
-                    })
-                    .catch(console.warn);
+                    };
+
+                    uploadPromiseRef.current = performUpload();
                 }
 
                 setIsDownloading(false);
@@ -929,6 +953,16 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             console.error('Export failed:', err);
             setIsDownloading(false);
         }
+    };
+
+    const handleGoToCommunityWall = async (e: React.MouseEvent) => {
+        e.preventDefault();
+        if (uploadPromiseRef.current && isUploadingShowcase) {
+            try {
+                await uploadPromiseRef.current;
+            } catch (err) {}
+        }
+        router.visit(`/campaigns/${campaign.slug}#community-wall`);
     };
 
     const handleAutoCenter = () => {
@@ -2156,78 +2190,106 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                 </div>
             </div>
 
-            {/* DOWNLOAD SUCCESS MODAL - Responsive, Never-clipped, Scrollable & Beautiful */}
+            {/* DOWNLOAD SUCCESS MODAL - Ultra-Polished, Never-clipped, Scrollable & Beautiful */}
             {showSuccessModal && (
                 <div 
-                    className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/75 backdrop-blur-sm p-3 sm:p-6 flex min-h-full items-center justify-center animate-in fade-in duration-200"
+                    className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-900/80 backdrop-blur-sm p-3 sm:p-6 flex items-end sm:items-center justify-center animate-in fade-in duration-200"
                     onClick={(e) => {
                         if (e.target === e.currentTarget) setShowSuccessModal(false);
                     }}
                 >
                     <div 
-                        className="relative w-full max-w-md sm:max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden my-auto max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200"
+                        className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden my-auto max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-200"
                         role="dialog"
                         aria-modal="true"
                     >
                         {/* Modal Header */}
-                        <div className="relative pt-6 pb-3 px-6 text-center border-b border-slate-100 bg-gradient-to-b from-emerald-50/60 to-white shrink-0">
+                        <div className="relative pt-5 pb-3 px-5 text-center border-b border-slate-100 bg-gradient-to-b from-emerald-50/70 via-emerald-50/20 to-white shrink-0">
                             <button
                                 type="button"
                                 onClick={() => setShowSuccessModal(false)}
-                                className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-all active:scale-90"
+                                className="absolute top-3.5 right-3.5 p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-all active:scale-90"
                                 title={language === 'bn' ? 'বন্ধ করুন' : 'Close'}
                             >
                                 <X className="w-5 h-5" />
                             </button>
 
-                            <div className="w-14 h-14 mx-auto mb-2.5 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center shadow-xs ring-4 ring-emerald-50">
-                                <CheckCircle2 className="w-8 h-8 stroke-[2.5]" />
+                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold mb-2 shadow-2xs">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>{language === 'bn' ? 'ডাউনলোড সফল হয়েছে' : 'Download Complete'}</span>
                             </div>
 
                             <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
                                 {language === 'bn' ? '🎉 আপনার ছবি প্রস্তুত!' : t('successTitle')}
                             </h2>
-                            <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-sm mx-auto">
-                                {language === 'bn' ? 'আপনার কাস্টমাইজড ফ্রেমযুক্ত ছবি সফলভাবে তৈরি ও ডাউনলোড হয়েছে।' : t('successSubtitle')}
+                            <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
+                                {language === 'bn' ? 'কাস্টমাইজড ফ্রেমযুক্ত ছবিটি আপনার ডিভাইসে সংরক্ষিত হয়েছে।' : t('successSubtitle')}
                             </p>
                         </div>
 
-                        {/* Modal Scrollable Body */}
-                        <div className="overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4 text-center">
+                        {/* Modal Scrollable Body - with generous pb-10 so nothing is ever cut off */}
+                        <div className="overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3.5 text-center pb-10">
                             {/* Preview of downloaded photo */}
                             {downloadedImageUrl && (
-                                <div className="w-36 h-36 sm:w-44 sm:h-44 mx-auto rounded-2xl overflow-hidden border-2 border-violet-100 shadow-md ring-4 ring-violet-50/70 bg-slate-900 relative">
+                                <div className="relative w-36 h-36 sm:w-40 sm:h-40 mx-auto rounded-2xl overflow-hidden border-2 border-violet-100 shadow-md ring-4 ring-violet-50/70 bg-slate-900">
                                     <img src={downloadedImageUrl} alt="Generated Frame" className="w-full h-full object-contain" />
+                                    <span className="absolute bottom-1.5 inset-x-2 py-0.5 px-1.5 rounded-lg bg-black/60 backdrop-blur-xs text-[10px] font-bold text-white flex items-center justify-center gap-1">
+                                        <Check className="w-2.5 h-2.5 text-emerald-400" /> {language === 'bn' ? 'সংরক্ষিত' : 'Saved'}
+                                    </span>
                                 </div>
                             )}
 
-                            {/* Community Showcase Badge */}
+                            {/* Community Showcase Status Card & CTA */}
                             {shareToGallery && (
-                                <div className="p-3.5 bg-gradient-to-r from-purple-50 via-indigo-50 to-purple-50 border border-purple-200/90 rounded-2xl flex items-center gap-3 text-left shadow-2xs">
-                                    <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center shrink-0">
-                                        <Sparkles className="w-4 h-4 fill-purple-500 text-purple-600 animate-pulse" />
+                                <div className="rounded-2xl border border-purple-200 bg-gradient-to-br from-purple-50/90 via-indigo-50/60 to-purple-50/90 p-3.5 text-left space-y-2.5 shadow-2xs">
+                                    <div className="flex items-start gap-2.5">
+                                        <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center shrink-0 mt-0.5">
+                                            {isUploadingShowcase ? (
+                                                <Loader2 className="w-4 h-4 animate-spin text-purple-600" />
+                                            ) : (
+                                                <Sparkles className="w-4 h-4 fill-purple-500 text-purple-600 animate-pulse" />
+                                            )}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <p className="text-xs font-bold text-purple-950">
+                                                {isUploadingShowcase
+                                                    ? (language === 'bn' ? 'কমিউনিটি ওয়ালে ছবি যুক্ত হচ্ছে...' : 'Adding to Community Wall...')
+                                                    : showcaseSubmittedStatus === 'pending'
+                                                        ? (language === 'bn' ? 'ছবি জমা হয়েছে (অনুমোদনের পর দৃশ্যমান হবে)' : 'Submitted for review')
+                                                        : showcaseSubmittedStatus === 'error'
+                                                            ? (language === 'bn' ? 'কমিউনিটি ওয়ালে যুক্ত হতে সমস্যা হয়েছে' : 'Upload issue encountered')
+                                                            : (language === 'bn' ? 'ধন্যবাদ! আপনার ছবি সফলভাবে কমিউনিটি ওয়ালে যুক্ত হয়েছে।' : 'Featured on Community Wall!')}
+                                            </p>
+                                            <p className="text-[11px] text-purple-700 mt-0.5">
+                                                {language === 'bn' ? 'ক্যাম্পেইনের কমিউনিটি ওয়ালে অন্যান্য সমর্থকদের সাথে আপনার ছবি প্রদর্শিত হচ্ছে।' : 'Your photo is featured alongside other campaign supporters.'}
+                                            </p>
+                                        </div>
                                     </div>
-                                    <p className="text-xs text-purple-950 font-semibold leading-relaxed">
-                                        {showcaseSubmittedStatus === 'pending'
-                                            ? (language === 'bn' ? '⏳ আপনার ছবিটি পর্যালোচনার জন্য জমা হয়েছে। ক্রিয়েটর অনুমোদন করলে সাইটে প্রদর্শিত হবে।' : '⏳ Your photo is submitted for review and will appear once approved.')
-                                            : (language === 'bn' ? '✨ ধন্যবাদ! আপনার ছবি সফলভাবে কমিউনিটি ওয়াল-এ যুক্ত হয়েছে।' : '✨ Thank you! Your photo is now featured on the community wall.')}
-                                    </p>
-                                </div>
-                            )}
 
-                            {/* Hero Community Wall CTA Button */}
-                            {shareToGallery && (
-                                <Link
-                                    href={`/campaigns/${campaign.slug}#community-wall`}
-                                    className="w-full py-3.5 px-4 text-sm font-black text-white bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 hover:from-purple-700 hover:to-indigo-800 rounded-2xl shadow-lg shadow-purple-600/30 flex items-center justify-center gap-2 active:scale-95 transition-all ring-2 ring-purple-300/50"
-                                >
-                                    <Sparkles className="w-4 h-4 text-amber-300 fill-amber-300 animate-pulse" />
-                                    <span>{language === 'bn' ? '👀 কমিউনিটি ওয়ালে নিজের ছবি দেখুন' : '👀 View on Community Wall'}</span>
-                                </Link>
+                                    {/* View on Community Wall Button */}
+                                    <button
+                                        type="button"
+                                        onClick={handleGoToCommunityWall}
+                                        disabled={isUploadingShowcase}
+                                        className="w-full py-2.5 px-4 text-xs font-black text-white bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 hover:from-purple-700 hover:to-indigo-800 rounded-xl shadow-md shadow-purple-600/20 flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-70 cursor-pointer"
+                                    >
+                                        {isUploadingShowcase ? (
+                                            <>
+                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                <span>{language === 'bn' ? 'অপেক্ষা করুন...' : 'Please wait...'}</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Sparkles className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
+                                                <span>{language === 'bn' ? '👀 কমিউনিটি ওয়ালে নিজের ছবি দেখুন' : '👀 View on Community Wall'}</span>
+                                            </>
+                                        )}
+                                    </button>
+                                </div>
                             )}
 
                             {/* 1-Click Social Caption Box & Direct Share */}
-                            <div className="p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/80 text-left space-y-2.5">
+                            <div className="p-3 bg-slate-50/90 rounded-2xl border border-slate-200/80 text-left space-y-2">
                                 <div className="flex items-center justify-between">
                                     <span className="text-[11px] font-bold text-slate-800 flex items-center gap-1.5">
                                         <MessageCircle className="w-3.5 h-3.5 text-violet-600" />
@@ -2240,7 +2302,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                             setCaptionCopied(true);
                                             setTimeout(() => setCaptionCopied(false), 2500);
                                         }}
-                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1 ${
+                                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1 ${
                                             captionCopied ? 'bg-green-600 text-white' : 'bg-violet-600 text-white hover:bg-violet-700 shadow-2xs'
                                         }`}
                                     >
@@ -2248,16 +2310,16 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                         <span>{captionCopied ? (language === 'bn' ? 'কপিকৃত!' : 'Copied!') : (language === 'bn' ? 'কপি' : 'Copy')}</span>
                                     </button>
                                 </div>
-                                <p className="text-[11px] text-slate-700 font-mono line-clamp-2 select-all bg-white p-2.5 rounded-xl border border-slate-200/70">
+                                <p className="text-[11px] text-slate-700 font-mono line-clamp-2 select-all bg-white p-2 rounded-xl border border-slate-200/70">
                                     {studioCaption}
                                 </p>
 
                                 {/* Share Buttons */}
-                                <div className="grid grid-cols-2 gap-2 pt-1">
+                                <div className="grid grid-cols-2 gap-2 pt-0.5">
                                     <button
                                         type="button"
                                         onClick={handleNativeShare}
-                                        className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs shadow-xs active:scale-95 transition-all"
+                                        className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs shadow-xs active:scale-95 transition-all"
                                     >
                                         <Share2 className="w-3.5 h-3.5" />
                                         <span>{language === 'bn' ? '📲 শেয়ার করুন' : '📲 Share'}</span>
@@ -2265,7 +2327,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                     <button
                                         type="button"
                                         onClick={handleWhatsAppShare}
-                                        className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs active:scale-95 transition-all"
+                                        className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs active:scale-95 transition-all"
                                     >
                                         <MessageCircle className="w-3.5 h-3.5" />
                                         <span>WhatsApp</span>
@@ -2274,7 +2336,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                             </div>
 
                             {/* Secondary Actions & Bottom Navigation Link */}
-                            <div className="space-y-3 pt-1 pb-2">
+                            <div className="space-y-2.5 pt-1">
                                 <div className="grid grid-cols-2 gap-2">
                                     <button
                                         type="button"
@@ -2295,10 +2357,10 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                     </button>
                                 </div>
 
-                                <div className="pt-2 pb-1">
+                                <div className="pt-2 pb-6">
                                     <Link
                                         href={`/campaigns/${campaign.slug}`}
-                                        className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:text-brand-700 hover:underline transition-colors"
+                                        className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:text-brand-700 hover:underline transition-colors py-1.5 px-3.5 rounded-xl hover:bg-brand-50"
                                     >
                                         <span>{language === 'bn' ? '← ক্যাম্পেইন বিস্তারিত পাতায় যান' : '← ' + t('campaignDetails')}</span>
                                     </Link>

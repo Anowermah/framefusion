@@ -464,52 +464,61 @@ class CampaignController extends Controller
                 $pubDir = public_path('storage/supporters');
                 $storageDir = storage_path('app/public/supporters');
 
-                if (!file_exists($pubDir)) {
+                if (!is_dir($pubDir)) {
                     @mkdir($pubDir, 0777, true);
                 }
-                if (!file_exists($storageDir)) {
+                if (!is_dir($storageDir)) {
                     @mkdir($storageDir, 0777, true);
                 }
 
-                // 1. Handle uploaded file directly (FormData priority)
-                if ($request->hasFile('framed_photo')) {
-                    $file = $request->file('framed_photo');
-                    $ext = $file->getClientOriginalExtension() ?: 'jpg';
-                    if (!in_array(strtolower($ext), ['png', 'jpg', 'jpeg', 'webp'])) {
-                        $ext = 'jpg';
-                    }
-                    $filename = time() . '_' . uniqid() . '.' . $ext;
-
-                    $file->storeAs('supporters', $filename, 'public');
-
-                    $storedPath = storage_path('app/public/supporters/' . $filename);
-                    if (file_exists($storedPath)) {
-                        @copy($storedPath, $pubDir . '/' . $filename);
-                    }
-                    $photoUrl = '/storage/supporters/' . $filename;
-                }
-                // 2. Handle base64 thumbnail string (fallback or JSON API)
-                elseif ($request->filled('framed_photo_base64')) {
-                    $base64 = $request->input('framed_photo_base64');
-                    $ext = 'jpg';
-                    $data = $base64;
-                    if (str_contains($base64, ';base64,')) {
-                        [$header, $bodyData] = explode(';base64,', $base64, 2);
-                        if (preg_match('/data:image\/(\w+)/', $header, $typeMatch)) {
-                            $ext = strtolower($typeMatch[1]);
+                // 1. Handle uploaded binary file directly (FormData priority)
+                if ($request->hasFile('framed_photo') && $request->file('framed_photo')->isValid()) {
+                    try {
+                        $file = $request->file('framed_photo');
+                        $ext = strtolower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'jpg');
+                        if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp'])) {
+                            $ext = 'jpg';
                         }
-                        $data = $bodyData;
-                    }
-                    if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp'])) {
-                        $ext = 'jpg';
-                    }
-                    $data = str_replace(' ', '+', $data);
-                    $decoded = base64_decode($data);
-                    if ($decoded) {
                         $filename = time() . '_' . uniqid() . '.' . $ext;
-                        file_put_contents($pubDir . '/' . $filename, $decoded);
-                        file_put_contents($storageDir . '/' . $filename, $decoded);
+
+                        $file->storeAs('supporters', $filename, 'public');
+
+                        $storedPath = storage_path('app/public/supporters/' . $filename);
+                        if (file_exists($storedPath)) {
+                            @copy($storedPath, $pubDir . '/' . $filename);
+                        }
                         $photoUrl = '/storage/supporters/' . $filename;
+                    } catch (\Throwable $uploadErr) {
+                        \Illuminate\Support\Facades\Log::warning('Supporter file upload error: ' . $uploadErr->getMessage());
+                    }
+                }
+
+                // 2. Fallback to base64 string if file upload didn't produce photoUrl
+                if (!$photoUrl && $request->filled('framed_photo_base64')) {
+                    try {
+                        $base64 = $request->input('framed_photo_base64');
+                        $ext = 'jpg';
+                        $data = $base64;
+                        if (str_contains($base64, ';base64,')) {
+                            [$header, $bodyData] = explode(';base64,', $base64, 2);
+                            if (preg_match('/data:image\/(\w+)/', $header, $typeMatch)) {
+                                $ext = strtolower($typeMatch[1]);
+                            }
+                            $data = $bodyData;
+                        }
+                        if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp'])) {
+                            $ext = 'jpg';
+                        }
+                        $data = str_replace(' ', '+', $data);
+                        $decoded = base64_decode($data);
+                        if ($decoded) {
+                            $filename = time() . '_' . uniqid() . '.' . $ext;
+                            @file_put_contents($pubDir . '/' . $filename, $decoded);
+                            @file_put_contents($storageDir . '/' . $filename, $decoded);
+                            $photoUrl = '/storage/supporters/' . $filename;
+                        }
+                    } catch (\Throwable $b64Err) {
+                        \Illuminate\Support\Facades\Log::warning('Supporter base64 upload error: ' . $b64Err->getMessage());
                     }
                 }
             }
@@ -547,7 +556,8 @@ class CampaignController extends Controller
             return response()->json([
                 'success' => true,
                 'supporters_count' => $campaign->supporters_count,
-                'showcase_status' => $finalStatus,
+                'showcase_status' => $photoUrl ? $finalStatus : 'no_photo',
+                'has_photo' => !empty($photoUrl),
                 'photo_url' => $photoUrl,
                 'supporter' => $supporter ? [
                     'id' => $supporter->id,
@@ -564,7 +574,8 @@ class CampaignController extends Controller
 
             return response()->json([
                 'success' => true,
-                'showcase_status' => 'published',
+                'showcase_status' => 'error',
+                'has_photo' => false,
                 'message' => 'ফ্রেম সফলভাবে ডাউনলোড হয়েছে!',
             ]);
         }

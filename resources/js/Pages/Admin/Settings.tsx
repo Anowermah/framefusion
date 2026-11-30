@@ -7,7 +7,7 @@ import {
     Sliders, Search, FileText, Sparkles, CheckCircle2,
     Plus, Trash2, Edit2, Image as ImageIcon, ExternalLink,
     Eye, EyeOff, ArrowUp, ArrowDown, Upload, X, Calendar,
-    Flame, Palette, RefreshCw
+    Flame, Palette, RefreshCw, ShieldCheck, Layers, Filter
 } from 'lucide-react';
 
 export default function AdminSettings({ 
@@ -157,6 +157,38 @@ export default function AdminSettings({
     const [slideImagePreview, setSlideImagePreview] = useState<string>('');
     const [slideSecImageFile, setSlideSecImageFile] = useState<File | null>(null);
     const [slideSecImagePreview, setSlideSecImagePreview] = useState<string>('');
+
+    // Visual Frame Picker States for Super-Admin
+    const [framePickerOpen, setFramePickerOpen] = useState(false);
+    const [framePickerTarget, setFramePickerTarget] = useState<'primary' | 'secondary'>('primary');
+    const [frameSearchQuery, setFrameSearchQuery] = useState('');
+    const [frameCategoryFilter, setFrameCategoryFilter] = useState('all');
+
+    const handleSelectFrameFromPicker = (campaign: any, frameUrl: string, target: 'primary' | 'secondary') => {
+        if (target === 'primary') {
+            setSlideForm(prev => ({
+                ...prev,
+                title: campaign.title || prev.title,
+                title_bn: campaign.title_bn || prev.title_bn,
+                subtitle: campaign.description || prev.subtitle,
+                subtitle_bn: campaign.description_bn || prev.subtitle_bn,
+                image_url: frameUrl,
+                cta_link: `/campaigns/${campaign.slug}`,
+                badge_text: '🔥 Trending Campaign',
+                badge_text_bn: '🔥 ট্রেন্ডিং ফ্রেম',
+            }));
+            setSlideImageFile(null);
+            setSlideImagePreview(frameUrl);
+        } else {
+            setSlideForm(prev => ({
+                ...prev,
+                secondary_image_url: frameUrl,
+            }));
+            setSlideSecImageFile(null);
+            setSlideSecImagePreview(frameUrl);
+        }
+        setFramePickerOpen(false);
+    };
 
     const openCreateSlideModal = () => {
         setEditingSlide(null);
@@ -1403,12 +1435,40 @@ export default function AdminSettings({
 
                         {/* Form Body (Scrollable) */}
                         <form onSubmit={handleSaveSlide} className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs">
-                            {/* Quick Autofill from Published Campaign */}
+                            {/* Super-Admin Visual Frame Picker Banner */}
+                            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-700 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="flex items-center gap-2.5">
+                                    <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0">
+                                        <ShieldCheck className="w-5 h-5 text-amber-300" />
+                                    </div>
+                                    <div>
+                                        <div className="font-black text-xs sm:text-sm flex items-center gap-1.5">
+                                            <span>সুপার-অ্যাডমিন ফ্রেম সিলেক্টর</span>
+                                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-400 text-slate-900 font-extrabold uppercase">Super-Admin</span>
+                                        </div>
+                                        <p className="text-[11px] text-white/80">প্রকাশিত ক্যাম্পেইনের ফ্রেম লাইব্রেরি থেকে সরাসরি ছবি ও তথ্য নির্বাচন করুন</p>
+                                    </div>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setFramePickerTarget('primary');
+                                        setFramePickerOpen(true);
+                                    }}
+                                    className="px-4 py-2 bg-white text-violet-700 hover:bg-violet-50 font-black rounded-xl text-xs shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-all shrink-0 cursor-pointer"
+                                >
+                                    <Layers className="w-4 h-4 text-violet-600" />
+                                    <span>ফ্রেম লাইব্রেরি ব্রাউজ করুন</span>
+                                </button>
+                            </div>
+
+                            {/* Quick Autofill Dropdown Fallback */}
                             {publishedCampaigns && publishedCampaigns.length > 0 && (
-                                <div className="p-3 rounded-2xl bg-violet-50/70 border border-violet-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div className="p-2.5 rounded-2xl bg-violet-50/70 border border-violet-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                     <span className="font-bold text-violet-900 flex items-center gap-1.5 shrink-0">
                                         <span>⚡</span>
-                                        <span>ক্যাম্পেইন থেকে দ্রুত পূরণ:</span>
+                                        <span>ড্রপডাউন থেকে দ্রুত পূরণ:</span>
                                     </span>
                                     <select
                                         onChange={e => e.target.value && handleQuickImportCampaign(e.target.value)}
@@ -1428,9 +1488,22 @@ export default function AdminSettings({
                             {/* Image Upload Area & Preview */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                                 <div className="space-y-1.5">
-                                    <label className="font-bold text-slate-700 block">
-                                        প্রধান ফ্রেম/ব্যানার ছবি (Main Frame / Graphic) *
-                                    </label>
+                                    <div className="flex items-center justify-between">
+                                        <label className="font-bold text-slate-700 block">
+                                            প্রধান ফ্রেম/ব্যানার ছবি (Main Frame) *
+                                        </label>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setFramePickerTarget('primary');
+                                                setFramePickerOpen(true);
+                                            }}
+                                            className="text-[11px] text-violet-600 hover:text-violet-800 font-bold flex items-center gap-1 hover:underline cursor-pointer"
+                                        >
+                                            <Sparkles className="w-3 h-3" />
+                                            <span>গ্যালারি থেকে নিন</span>
+                                        </button>
+                                    </div>
                                     <div className="flex items-center gap-3">
                                         <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-200 p-1 shrink-0 flex items-center justify-center overflow-hidden relative">
                                             {slideImagePreview ? (
@@ -1472,9 +1545,22 @@ export default function AdminSettings({
                                 </div>
 
                                 <div className="space-y-1.5">
-                                    <label className="font-bold text-slate-700 block">
-                                        দ্বিতীয় কোলাজ ফ্রেম (Secondary Collage Frame - ঐচ্ছিক)
-                                    </label>
+                                    <div className="flex items-center justify-between">
+                                        <label className="font-bold text-slate-700 block">
+                                            দ্বিতীয় কোলাজ ফ্রেম (Secondary Frame)
+                                        </label>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setFramePickerTarget('secondary');
+                                                setFramePickerOpen(true);
+                                            }}
+                                            className="text-[11px] text-violet-600 hover:text-violet-800 font-bold flex items-center gap-1 hover:underline cursor-pointer"
+                                        >
+                                            <Sparkles className="w-3 h-3" />
+                                            <span>২য় ফ্রেম বেছে নিন</span>
+                                        </button>
+                                    </div>
                                     <div className="flex items-center gap-3">
                                         <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-200 p-1 shrink-0 flex items-center justify-center overflow-hidden relative">
                                             {slideSecImagePreview ? (
@@ -1728,6 +1814,247 @@ export default function AdminSettings({
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {/* SUPER-ADMIN VISUAL FRAME PICKER MODAL */}
+            {framePickerOpen && (
+                <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200">
+                    <div className="max-w-4xl w-full bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden my-auto max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200">
+                        {/* Header */}
+                        <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-violet-700 via-indigo-700 to-purple-800 text-white shrink-0">
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shadow-xs">
+                                    <ShieldCheck className="w-6 h-6 text-amber-300" />
+                                </div>
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <h3 className="text-base sm:text-lg font-black tracking-tight">
+                                            ভিজ্যুয়াল ফ্রেম লাইব্রেরি (Visual Frame Picker)
+                                        </h3>
+                                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black uppercase">
+                                            Super-Admin
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-violet-200 mt-0.5">
+                                        {framePickerTarget === 'primary' 
+                                            ? '👉 স্লাইডের প্রধান ফ্রেম (Primary Frame) নির্বাচন করুন — শিরোনাম ও লিংক স্বয়ংক্রিয়ভাবে পূরণ হবে' 
+                                            : '👉 স্লাইডের দ্বিতীয় কোলাজ ফ্রেম (Secondary 3D Frame) নির্বাচন করুন'}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setFramePickerOpen(false)}
+                                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        {/* Search & Filter Toolbar */}
+                        <div className="p-4 border-b border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+                            <div className="relative flex-1">
+                                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                <input
+                                    type="text"
+                                    placeholder="ক্যাম্পেইনের নাম বা স্লাগ দিয়ে ফ্রেম খুঁজুন..."
+                                    value={frameSearchQuery}
+                                    onChange={e => setFrameSearchQuery(e.target.value)}
+                                    className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-violet-500"
+                                />
+                                {frameSearchQuery && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setFrameSearchQuery('')}
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                                    >
+                                        <X className="w-3.5 h-3.5" />
+                                    </button>
+                                )}
+                            </div>
+
+                            {/* Category Filter Pills */}
+                            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
+                                <button
+                                    type="button"
+                                    onClick={() => setFrameCategoryFilter('all')}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
+                                        frameCategoryFilter === 'all'
+                                            ? 'bg-violet-600 text-white shadow-xs'
+                                            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                                    }`}
+                                >
+                                    সকল ক্যাটাগরি
+                                </button>
+                                {Array.from(new Set(publishedCampaigns.map(c => c.category?.name || c.category?.name_bn).filter(Boolean))).map((catName: any) => (
+                                    <button
+                                        key={catName}
+                                        type="button"
+                                        onClick={() => setFrameCategoryFilter(catName)}
+                                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
+                                            frameCategoryFilter === catName
+                                                ? 'bg-violet-600 text-white shadow-xs'
+                                                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                                        }`}
+                                    >
+                                        {catName}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Visual Frame Grid (Scrollable) */}
+                        <div className="p-4 sm:p-6 overflow-y-auto space-y-4 max-h-[60vh]">
+                            {(() => {
+                                const filtered = publishedCampaigns.filter(c => {
+                                    const q = frameSearchQuery.toLowerCase().trim();
+                                    const matchQuery = !q || 
+                                        (c.title && c.title.toLowerCase().includes(q)) || 
+                                        (c.title_bn && c.title_bn.includes(q)) ||
+                                        (c.slug && c.slug.toLowerCase().includes(q));
+                                    const cat = c.category?.name || c.category?.name_bn;
+                                    const matchCat = frameCategoryFilter === 'all' || cat === frameCategoryFilter;
+                                    return matchQuery && matchCat;
+                                });
+
+                                if (filtered.length === 0) {
+                                    return (
+                                        <div className="py-12 text-center space-y-3">
+                                            <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
+                                                <ImageIcon className="w-6 h-6" />
+                                            </div>
+                                            <p className="text-sm font-bold text-slate-600">কোনো ফ্রেম পাওয়া যায়নি</p>
+                                            <p className="text-xs text-slate-400">অন্য কোনো নাম দিয়ে সার্চ করুন অথবা ফিল্টার পরিবর্তন করুন</p>
+                                        </div>
+                                    );
+                                }
+
+                                return (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                        {filtered.map(campaign => {
+                                            const frames = campaign.frames && campaign.frames.length > 0 
+                                                ? campaign.frames 
+                                                : [{ id: campaign.id, frame_url: campaign.frame_url || campaign.thumbnail_url }];
+
+                                            return (
+                                                <div 
+                                                    key={campaign.id}
+                                                    className="rounded-2xl border border-slate-200/90 bg-white hover:border-violet-300 hover:shadow-lg transition-all p-3 flex flex-col justify-between space-y-3 group"
+                                                >
+                                                    {/* Frame Thumbnail Preview with transparency background */}
+                                                    <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-slate-900 border border-slate-200 p-2 flex items-center justify-center">
+                                                        <div 
+                                                            className="absolute inset-0 opacity-15"
+                                                            style={{
+                                                                backgroundImage: 'linear-gradient(45deg, #cbd5e1 25%, transparent 25%), linear-gradient(-45deg, #cbd5e1 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #cbd5e1 75%), linear-gradient(-45deg, transparent 75%, #cbd5e1 75%)',
+                                                                backgroundSize: '16px 16px',
+                                                                backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
+                                                            }}
+                                                        />
+                                                        <img 
+                                                            src={campaign.frame_url || campaign.thumbnail_url} 
+                                                            alt={campaign.title}
+                                                            className="w-full h-full object-contain relative z-10 group-hover:scale-105 transition-transform duration-300"
+                                                            onError={(e) => {
+                                                                if (campaign.thumbnail_url && (e.currentTarget as HTMLImageElement).src !== campaign.thumbnail_url) {
+                                                                    (e.currentTarget as HTMLImageElement).src = campaign.thumbnail_url;
+                                                                }
+                                                            }}
+                                                        />
+                                                        {campaign.category && (
+                                                            <span className="absolute top-2 left-2 z-20 px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-xs text-[10px] font-bold text-white">
+                                                                {campaign.category.name_bn || campaign.category.name}
+                                                            </span>
+                                                        )}
+                                                        {frames.length > 1 && (
+                                                            <span className="absolute top-2 right-2 z-20 px-2 py-0.5 rounded-md bg-violet-600/90 backdrop-blur-xs text-[10px] font-bold text-white">
+                                                                {frames.length}টি ভেরিয়েশন
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Title & Info */}
+                                                    <div>
+                                                        <h4 className="font-black text-xs text-slate-900 line-clamp-1">
+                                                            {campaign.title_bn || campaign.title}
+                                                        </h4>
+                                                        <p className="text-[11px] text-slate-400 line-clamp-1 font-medium mt-0.5">
+                                                            /{campaign.slug}
+                                                        </p>
+                                                    </div>
+
+                                                    {/* Frame Variations Picker (if multiple frames) */}
+                                                    {frames.length > 1 && (
+                                                        <div className="pt-1 border-t border-slate-100">
+                                                            <span className="text-[10px] font-bold text-slate-500 block mb-1.5">ভেরিয়েশন ফ্রেম নির্বাচন:</span>
+                                                            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+                                                                {frames.map((f: any, idx: number) => (
+                                                                    <button
+                                                                        key={f.id || idx}
+                                                                        type="button"
+                                                                        onClick={() => handleSelectFrameFromPicker(campaign, f.frame_url, framePickerTarget)}
+                                                                        className="w-10 h-10 rounded-lg border-2 border-slate-200 hover:border-violet-500 overflow-hidden bg-slate-900 p-0.5 shrink-0 transition-all cursor-pointer"
+                                                                        title={`ভেরিয়েশন #${idx + 1}`}
+                                                                    >
+                                                                        <img src={f.frame_url} alt="" className="w-full h-full object-contain" />
+                                                                    </button>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    {/* Quick Select Actions */}
+                                                    <div className="grid grid-cols-2 gap-1.5 pt-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleSelectFrameFromPicker(campaign, campaign.frame_url || campaign.thumbnail_url, 'primary')}
+                                                            className={`py-2 px-2 rounded-xl text-[11px] font-bold transition-all flex items-center justify-center gap-1 active:scale-95 cursor-pointer ${
+                                                                framePickerTarget === 'primary'
+                                                                    ? 'bg-violet-600 text-white shadow-sm hover:bg-violet-700 ring-2 ring-violet-300'
+                                                                    : 'bg-violet-50 text-violet-700 hover:bg-violet-100'
+                                                            }`}
+                                                        >
+                                                            <Check className="w-3 h-3" />
+                                                            <span>প্রধান ফ্রেম</span>
+                                                        </button>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleSelectFrameFromPicker(campaign, campaign.frame_url || campaign.thumbnail_url, 'secondary')}
+                                                            className={`py-2 px-2 rounded-xl text-[11px] font-bold transition-all flex items-center justify-center gap-1 active:scale-95 cursor-pointer ${
+                                                                framePickerTarget === 'secondary'
+                                                                    ? 'bg-indigo-600 text-white shadow-sm hover:bg-indigo-700 ring-2 ring-indigo-300'
+                                                                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                                            }`}
+                                                        >
+                                                            <Plus className="w-3 h-3" />
+                                                            <span>২য় ফ্রেম</span>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                );
+                            })()}
+                        </div>
+
+                        {/* Footer */}
+                        <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-xs shrink-0">
+                            <span className="text-slate-500 font-medium">
+                                মোট প্রকাশিত ক্যাম্পেইন: <strong>{publishedCampaigns.length}</strong>
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setFramePickerOpen(false)}
+                                className="px-5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold transition-all cursor-pointer"
+                            >
+                                বন্ধ করুন
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

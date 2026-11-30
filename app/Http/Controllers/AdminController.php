@@ -378,9 +378,10 @@ class AdminController extends Controller implements HasMiddleware
             'settings' => PlatformSetting::allKeyMap(),
             'heroSlides' => $heroSlides,
             'publishedCampaigns' => Campaign::where('status', 'published')
-                ->select('id', 'title', 'title_bn', 'slug', 'frame_url', 'thumbnail_url')
+                ->with(['frames:id,campaign_id,frame_url', 'category:id,name,name_bn'])
+                ->select('id', 'title', 'title_bn', 'slug', 'description', 'description_bn', 'frame_url', 'thumbnail_url', 'category_id')
                 ->latest()
-                ->take(50)
+                ->take(100)
                 ->get(),
         ]);
     }

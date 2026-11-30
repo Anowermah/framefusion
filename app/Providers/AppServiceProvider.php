@@ -62,15 +62,7 @@ class AppServiceProvider extends ServiceProvider
             } catch (\Throwable $e) {}
 
             try {
-                if (!Schema::hasTable('campaign_supporters')) {
-                    Schema::create('campaign_supporters', function (Blueprint $table) {
-                        $table->id();
-                        $table->unsignedBigInteger('campaign_id')->index();
-                        $table->unsignedBigInteger('user_id')->nullable()->index();
-                        $table->string('supporter_name')->nullable();
-                        $table->timestamps();
-                    });
-                }
+                \App\Models\CampaignSupporter::ensureTableExists();
             } catch (\Throwable $e) {}
 
             try {

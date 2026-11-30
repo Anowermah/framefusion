@@ -244,4 +244,97 @@ class AdvertisementTest extends TestCase
         $response->assertRedirect('https://partner.com/special');
         $this->assertEquals(1, $ad->fresh()->clicks_count);
     }
+
+    public function test_audience_targeting_filters_ads_for_guests_and_users(): void
+    {
+        // 1. Guest ad
+        Advertisement::create([
+            'title' => 'Guest Promo',
+            'slot' => 'popup_modal',
+            'size_variant' => 'popup_square',
+            'type' => 'image',
+            'audience_target' => 'guests_only',
+            'is_active' => true,
+        ]);
+
+        // 2. User only ad
+        Advertisement::create([
+            'title' => 'User Offer',
+            'slot' => 'header_top',
+            'size_variant' => 'leaderboard_standard',
+            'type' => 'image',
+            'audience_target' => 'users_only',
+            'is_active' => true,
+        ]);
+
+        // 3. Creator only ad
+        Advertisement::create([
+            'title' => 'Creator Tools',
+            'slot' => 'campaign_single_sidebar',
+            'size_variant' => 'half_page',
+            'type' => 'image',
+            'audience_target' => 'creators_only',
+            'is_active' => true,
+        ]);
+
+        // As Guest: Should only receive guest promo and all-audience ads
+        $guestRes = $this->get('/');
+        $guestRes->assertInertia(fn ($page) =>
+            $page->has('active_ads.popup_modal', 1)
+                 ->missing('active_ads.header_top')
+                 ->missing('active_ads.campaign_single_sidebar')
+        );
+
+        // As Normal User: Should receive user offer, NOT guest promo, NOT creator tools
+        $user = User::factory()->create(['role' => 'user']);
+        $userRes = $this->actingAs($user)->get('/');
+        $userRes->assertInertia(fn ($page) =>
+            $page->has('active_ads.header_top', 1)
+                 ->missing('active_ads.popup_modal')
+                 ->missing('active_ads.campaign_single_sidebar')
+        );
+
+        // As Creator: Should receive creator tools AND user offer
+        $creator = User::factory()->create(['role' => 'creator']);
+        $creatorRes = $this->actingAs($creator)->get('/');
+        $creatorRes->assertInertia(fn ($page) =>
+            $page->has('active_ads.header_top', 1)
+                 ->has('active_ads.campaign_single_sidebar', 1)
+                 ->missing('active_ads.popup_modal')
+        );
+    }
+
+    public function test_admin_can_store_ad_with_audience_and_skip_timer(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $response = $this->actingAs($admin)->post('/admin/advertisements', [
+            'title' => 'নবান্নের হাট স্পেশাল পপআপ',
+            'slot' => 'popup_modal',
+            'size_variant' => 'popup_portrait',
+            'type' => 'image',
+            'image_url' => 'https://example.com/nabanna.jpg',
+            'image_fit' => 'contain',
+            'custom_width' => 600,
+            'custom_height' => 700,
+            'device_target' => 'all',
+            'audience_target' => 'guests_only',
+            'can_skip' => '1',
+            'skip_timer_seconds' => '5',
+            'popup_delay_seconds' => '2',
+            'popup_frequency' => 'once_per_session',
+            'is_active' => '1',
+        ]);
+
+        $response->assertSessionHas('success');
+        $this->assertDatabaseHas('advertisements', [
+            'title' => 'নবান্নের হাট স্পেশাল পপআপ',
+            'audience_target' => 'guests_only',
+            'image_fit' => 'contain',
+            'can_skip' => true,
+            'skip_timer_seconds' => 5,
+            'custom_width' => 600,
+            'custom_height' => 700,
+        ]);
+    }
 }

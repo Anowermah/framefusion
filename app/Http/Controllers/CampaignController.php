@@ -143,6 +143,7 @@ class CampaignController extends Controller
             ->get();
 
         // Community Showcase Supporters
+        CampaignSupporter::ensureTableExists();
         $showcaseSupporters = [];
         $pendingSupporters = [];
         if (Schema::hasTable('campaign_supporters')) {
@@ -380,6 +381,8 @@ class CampaignController extends Controller
      */
     public function getSupporters(int $id)
     {
+        CampaignSupporter::ensureTableExists();
+
         if (!Schema::hasTable('campaign_supporters')) {
             return response()->json(['success' => true, 'supporters' => []]);
         }
@@ -419,6 +422,8 @@ class CampaignController extends Controller
     public function generate(Request $request, int $id)
     {
         try {
+            CampaignSupporter::ensureTableExists();
+
             $campaign = Campaign::findOrFail($id);
             $campaign->increment('supporters_count');
 

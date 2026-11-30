@@ -15,12 +15,18 @@ interface AdItem {
     title: string;
     slot: string;
     size_variant: string;
+    custom_width?: number | null;
+    custom_height?: number | null;
     type: 'image' | 'code';
     image_url?: string;
+    image_fit?: 'contain' | 'cover';
     target_url?: string;
     open_in_new_tab: boolean;
     code_snippet?: string;
     device_target: 'all' | 'desktop' | 'mobile';
+    audience_target?: 'all' | 'guests_only' | 'users_only' | 'creators_only';
+    can_skip?: boolean;
+    skip_timer_seconds?: number;
     popup_delay_seconds: number;
     popup_frequency: 'once_per_session' | 'once_per_24h' | 'always';
     is_active: boolean;
@@ -52,7 +58,7 @@ export default function AdminAdvertisements({
     slots = [],
     variants = {},
     stats = { total: 0, active: 0, impressions: 0, clicks: 0, ctr: '0%' },
-    filters = { slot: '', status: '' }
+    filters = { slot: '', status: '', audience: '' }
 }: {
     advertisements: AdItem[];
     slots: SlotMeta[];
@@ -67,10 +73,12 @@ export default function AdminAdvertisements({
     filters: {
         slot?: string;
         status?: string;
+        audience?: string;
     };
 }) {
     const [selectedSlotFilter, setSelectedSlotFilter] = useState<string>(filters.slot || '');
     const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>(filters.status || '');
+    const [selectedAudienceFilter, setSelectedAudienceFilter] = useState<string>(filters.audience || '');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
     const [editingAd, setEditingAd] = useState<AdItem | null>(null);
@@ -83,12 +91,18 @@ export default function AdminAdvertisements({
         title: '',
         slot: 'popup_modal',
         size_variant: 'popup_square',
+        custom_width: '' as string | number,
+        custom_height: '' as string | number,
         type: 'image' as 'image' | 'code',
         image_url: '',
+        image_fit: 'contain' as 'contain' | 'cover',
         target_url: '',
         open_in_new_tab: true,
         code_snippet: '',
         device_target: 'all' as 'all' | 'desktop' | 'mobile',
+        audience_target: 'all' as 'all' | 'guests_only' | 'users_only' | 'creators_only',
+        can_skip: true,
+        skip_timer_seconds: 5,
         popup_delay_seconds: 3,
         popup_frequency: 'once_per_session' as 'once_per_session' | 'once_per_24h' | 'always',
         order: 0,
@@ -103,12 +117,18 @@ export default function AdminAdvertisements({
             title: '',
             slot: 'popup_modal',
             size_variant: 'popup_square',
+            custom_width: '',
+            custom_height: '',
             type: 'image',
             image_url: '',
+            image_fit: 'contain',
             target_url: '',
             open_in_new_tab: true,
             code_snippet: '',
             device_target: 'all',
+            audience_target: 'all',
+            can_skip: true,
+            skip_timer_seconds: 5,
             popup_delay_seconds: 3,
             popup_frequency: 'once_per_session',
             order: 0,
@@ -127,12 +147,18 @@ export default function AdminAdvertisements({
             title: ad.title,
             slot: ad.slot,
             size_variant: ad.size_variant,
+            custom_width: ad.custom_width || '',
+            custom_height: ad.custom_height || '',
             type: ad.type,
             image_url: ad.image_url || '',
+            image_fit: ad.image_fit || 'contain',
             target_url: ad.target_url || '',
             open_in_new_tab: ad.open_in_new_tab !== false,
             code_snippet: ad.code_snippet || '',
             device_target: ad.device_target || 'all',
+            audience_target: ad.audience_target || 'all',
+            can_skip: ad.can_skip !== false,
+            skip_timer_seconds: ad.skip_timer_seconds ?? 5,
             popup_delay_seconds: ad.popup_delay_seconds || 3,
             popup_frequency: ad.popup_frequency || 'once_per_session',
             order: ad.order || 0,
@@ -170,11 +196,17 @@ export default function AdminAdvertisements({
         payload.append('title', formData.title);
         payload.append('slot', formData.slot);
         payload.append('size_variant', formData.size_variant);
+        if (formData.custom_width) payload.append('custom_width', formData.custom_width.toString());
+        if (formData.custom_height) payload.append('custom_height', formData.custom_height.toString());
         payload.append('type', formData.type);
+        payload.append('image_fit', formData.image_fit);
         payload.append('target_url', formData.target_url);
         payload.append('open_in_new_tab', formData.open_in_new_tab ? '1' : '0');
         payload.append('code_snippet', formData.code_snippet);
         payload.append('device_target', formData.device_target);
+        payload.append('audience_target', formData.audience_target);
+        payload.append('can_skip', formData.can_skip ? '1' : '0');
+        payload.append('skip_timer_seconds', formData.skip_timer_seconds.toString());
         payload.append('popup_delay_seconds', formData.popup_delay_seconds.toString());
         payload.append('popup_frequency', formData.popup_frequency);
         payload.append('order', formData.order.toString());
@@ -224,13 +256,15 @@ export default function AdminAdvertisements({
         }
     };
 
-    const applyFilters = (newSlot?: string, newStatus?: string) => {
+    const applyFilters = (newSlot?: string, newStatus?: string, newAudience?: string) => {
         const slot = newSlot !== undefined ? newSlot : selectedSlotFilter;
         const status = newStatus !== undefined ? newStatus : selectedStatusFilter;
+        const audience = newAudience !== undefined ? newAudience : selectedAudienceFilter;
 
         router.get('/admin/advertisements', {
             slot: slot || undefined,
             status: status || undefined,
+            audience: audience || undefined,
         }, {
             preserveState: true,
             preserveScroll: true,
@@ -337,7 +371,7 @@ export default function AdminAdvertisements({
                             value={selectedStatusFilter}
                             onChange={(e) => {
                                 setSelectedStatusFilter(e.target.value);
-                                applyFilters(undefined, e.target.value);
+                                applyFilters(undefined, e.target.value, undefined);
                             }}
                             className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-700 focus:ring-brand-500 focus:border-brand-500"
                         >
@@ -346,13 +380,29 @@ export default function AdminAdvertisements({
                             <option value="inactive">নিষ্ক্রিয় (Inactive)</option>
                         </select>
 
-                        {(selectedSlotFilter || selectedStatusFilter) && (
+                        <select
+                            value={selectedAudienceFilter}
+                            onChange={(e) => {
+                                setSelectedAudienceFilter(e.target.value);
+                                applyFilters(undefined, undefined, e.target.value);
+                            }}
+                            className="text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-700 focus:ring-brand-500 focus:border-brand-500"
+                        >
+                            <option value="">সকল অডিয়েন্স</option>
+                            <option value="all">🌐 All Visitors</option>
+                            <option value="guests_only">👤 Guests Only</option>
+                            <option value="users_only">👥 Logged-in Users</option>
+                            <option value="creators_only">🎨 Creators Only</option>
+                        </select>
+
+                        {(selectedSlotFilter || selectedStatusFilter || selectedAudienceFilter) && (
                             <button
                                 type="button"
                                 onClick={() => {
                                     setSelectedSlotFilter('');
                                     setSelectedStatusFilter('');
-                                    applyFilters('', '');
+                                    setSelectedAudienceFilter('');
+                                    applyFilters('', '', '');
                                 }}
                                 className="text-xs font-semibold text-rose-600 hover:text-rose-700 underline px-2 py-1"
                             >
@@ -403,12 +453,12 @@ export default function AdminAdvertisements({
                                 >
                                     <div>
                                         {/* Visual Preview / Media Header */}
-                                        <div className="relative bg-slate-100 aspect-video overflow-hidden border-b border-slate-100 flex items-center justify-center">
+                                        <div className="relative bg-slate-900/5 aspect-video overflow-hidden border-b border-slate-100 flex items-center justify-center">
                                             {ad.type === 'image' && ad.image_url ? (
                                                 <img
                                                     src={ad.image_url}
                                                     alt={ad.title}
-                                                    className="w-full h-full object-cover"
+                                                    className={`w-full h-full ${ad.image_fit === 'contain' ? 'object-contain p-1' : 'object-cover'}`}
                                                     onError={(e) => {
                                                         (e.target as HTMLElement).style.display = 'none';
                                                     }}
@@ -428,7 +478,7 @@ export default function AdminAdvertisements({
                                             )}
 
                                             {/* Status Badge */}
-                                            <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                                            <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
                                                 <span
                                                     className={`px-2.5 py-1 rounded-full text-[11px] font-bold backdrop-blur-md shadow-xs ${
                                                         ad.is_active
@@ -439,8 +489,16 @@ export default function AdminAdvertisements({
                                                     {ad.is_active ? '● সক্রিয়' : '○ বন্ধ'}
                                                 </span>
                                                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/90 text-slate-700 shadow-xs backdrop-blur-md">
-                                                    {ad.device_target === 'desktop' ? '🖥️ Desktop' : ad.device_target === 'mobile' ? '📱 Mobile' : '🌐 All'}
+                                                    {ad.device_target === 'desktop' ? '🖥️ Desktop' : ad.device_target === 'mobile' ? '📱 Mobile' : '🌐 All Dev'}
                                                 </span>
+                                                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200/60 shadow-xs">
+                                                    {ad.audience_target === 'guests_only' ? '👤 গেস্ট' : ad.audience_target === 'users_only' ? '👥 ইউজার' : ad.audience_target === 'creators_only' ? '🎨 ক্রিয়েটর' : '🌐 All Users'}
+                                                </span>
+                                                {ad.slot === 'popup_modal' && (
+                                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/60 shadow-xs">
+                                                        ⏱️ {ad.can_skip !== false ? `${ad.skip_timer_seconds ?? 5}s স্কিপ` : 'নো স্কিপ'}
+                                                    </span>
+                                                )}
                                             </div>
 
                                             {/* Slot Type Tag */}
@@ -448,11 +506,16 @@ export default function AdminAdvertisements({
                                                 <span className="px-2 py-1 rounded-lg bg-slate-900/80 text-white backdrop-blur-md line-clamp-1">
                                                     {slot.name.split('(')[0]}
                                                 </span>
-                                                {variant.width && (
-                                                    <span className="px-2 py-1 rounded-lg bg-white/90 text-slate-800 backdrop-blur-md font-mono text-[10px]">
-                                                        {variant.width}x{variant.height}px
+                                                <div className="flex items-center gap-1">
+                                                    <span className="px-1.5 py-0.5 rounded bg-slate-800/70 text-slate-200 text-[10px]">
+                                                        {ad.image_fit === 'cover' ? 'কভার' : 'কনটেইন'}
                                                     </span>
-                                                )}
+                                                    {variant.width && (
+                                                        <span className="px-2 py-1 rounded-lg bg-white/90 text-slate-800 backdrop-blur-md font-mono text-[10px]">
+                                                            {variant.width}x{variant.height}px
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </div>
                                         </div>
 
@@ -822,8 +885,59 @@ export default function AdminAdvertisements({
                                 </div>
                             </div>
 
-                            {/* Device Targeting & Popup Preferences */}
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            {/* Image Fit & Custom Dimensions */}
+                            {formData.type === 'image' && (
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-3.5 bg-slate-50/70 rounded-2xl border border-slate-200">
+                                    <div className="space-y-1">
+                                        <label className="text-xs font-bold text-slate-700">ছবির ফিটিং মোড (Image Fit) *</label>
+                                        <select
+                                            value={formData.image_fit}
+                                            onChange={(e) => setFormData({ ...formData, image_fit: e.target.value as any })}
+                                            className="w-full text-xs font-semibold rounded-xl border-slate-200 focus:border-brand-500 focus:ring-brand-500"
+                                        >
+                                            <option value="contain">🖼️ কনটেইন (Contain - সম্পূর্ণ ব্যানার অক্ষত থাকবে, কোনো অংশ কাটবে না)</option>
+                                            <option value="cover">📐 কভার (Cover - পুরো ব্যানার ফ্রেম পূর্ণ করবে)</option>
+                                        </select>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-xs font-bold text-slate-700">কাস্টম প্রস্থ (Width px) - ঐচ্ছিক</label>
+                                        <input
+                                            type="number"
+                                            value={formData.custom_width}
+                                            onChange={(e) => setFormData({ ...formData, custom_width: e.target.value })}
+                                            placeholder="যেমন: 600"
+                                            className="w-full text-xs rounded-xl border-slate-200 focus:border-brand-500 focus:ring-brand-500"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-xs font-bold text-slate-700">কাস্টম উচ্চতা (Height px) - ঐচ্ছিক</label>
+                                        <input
+                                            type="number"
+                                            value={formData.custom_height}
+                                            onChange={(e) => setFormData({ ...formData, custom_height: e.target.value })}
+                                            placeholder="যেমন: 400"
+                                            className="w-full text-xs rounded-xl border-slate-200 focus:border-brand-500 focus:ring-brand-500"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Audience & Device Targeting */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="space-y-1">
+                                    <label className="text-xs font-bold text-slate-700">অ্যাড কাকে দেখানো হবে (Audience Target) *</label>
+                                    <select
+                                        value={formData.audience_target}
+                                        onChange={(e) => setFormData({ ...formData, audience_target: e.target.value as any })}
+                                        className="w-full text-xs font-semibold rounded-xl border-slate-200 focus:border-brand-500 focus:ring-brand-500"
+                                    >
+                                        <option value="all">🌐 সকল ভিজিটরকে (লগইন করা ও গেস্ট সবাই)</option>
+                                        <option value="guests_only">👤 শুধুমাত্র অনিবন্ধিত / গেস্ট ভিজিটরকে</option>
+                                        <option value="users_only">👥 শুধুমাত্র লগইনকৃত সাধারণ ইউজারকে</option>
+                                        <option value="creators_only">🎨 শুধুমাত্র ফ্রেম ক্রিয়েটর ও অ্যাডমিনকে</option>
+                                    </select>
+                                </div>
+
                                 <div className="space-y-1">
                                     <label className="text-xs font-bold text-slate-700">ডিভাইস টার্গেটিং *</label>
                                     <select
@@ -836,15 +950,48 @@ export default function AdminAdvertisements({
                                         <option value="mobile">শুধুমাত্র মোবাইলে</option>
                                     </select>
                                 </div>
+                            </div>
 
-                                {formData.slot === 'popup_modal' ? (
-                                    <>
+                            {/* Popup Specific Controls: Skip, Timer, Delay, Frequency */}
+                            {formData.slot === 'popup_modal' ? (
+                                <div className="p-4 bg-amber-50/60 rounded-2xl border border-amber-200/70 space-y-4">
+                                    <div className="flex items-center gap-2">
+                                        <Clock className="w-4 h-4 text-amber-600" />
+                                        <h4 className="text-xs font-bold text-amber-950">পপআপ স্কিপ ও টাইমার সেটিংস</h4>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                        <div className="space-y-1">
+                                            <label className="text-xs font-bold text-slate-700">স্কিপ অপশন</label>
+                                            <label className="flex items-center gap-2 p-2 bg-white rounded-xl border border-amber-200 cursor-pointer text-xs font-semibold text-slate-700 hover:bg-amber-50/50">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={formData.can_skip}
+                                                    onChange={(e) => setFormData({ ...formData, can_skip: e.target.checked })}
+                                                    className="w-4 h-4 text-amber-600 rounded focus:ring-amber-500"
+                                                />
+                                                <span>স্কিপ সক্রিয়</span>
+                                            </label>
+                                        </div>
+                                        <div className="space-y-1">
+                                            <label className="text-xs font-bold text-slate-700">স্কিপ টাইমার (সেকেন্ড)</label>
+                                            <select
+                                                value={formData.skip_timer_seconds}
+                                                onChange={(e) => setFormData({ ...formData, skip_timer_seconds: parseInt(e.target.value) || 0 })}
+                                                className="w-full text-xs font-semibold rounded-xl border-slate-200 focus:border-brand-500 focus:ring-brand-500 bg-white"
+                                            >
+                                                <option value={0}>তাৎক্ষণিক স্কিপ (০ সেকেন্ড)</option>
+                                                <option value={3}>৩ সেকেন্ড পর স্কিপ</option>
+                                                <option value={5}>৫ সেকেন্ড পর স্কিপ (স্ট্যান্ডার্ড)</option>
+                                                <option value={10}>১০ সেকেন্ড পর স্কিপ</option>
+                                                <option value={15}>১৫ সেকেন্ড পর স্কিপ</option>
+                                            </select>
+                                        </div>
                                         <div className="space-y-1">
                                             <label className="text-xs font-bold text-slate-700">পপআপ আসার সময় (দেরি)</label>
                                             <select
                                                 value={formData.popup_delay_seconds}
                                                 onChange={(e) => setFormData({ ...formData, popup_delay_seconds: parseInt(e.target.value) || 0 })}
-                                                className="w-full text-xs font-semibold rounded-xl border-slate-200 focus:border-brand-500 focus:ring-brand-500"
+                                                className="w-full text-xs font-semibold rounded-xl border-slate-200 focus:border-brand-500 focus:ring-brand-500 bg-white"
                                             >
                                                 <option value={1}>১ সেকেন্ড পর</option>
                                                 <option value={2}>২ সেকেন্ড পর</option>
@@ -854,31 +1001,31 @@ export default function AdminAdvertisements({
                                             </select>
                                         </div>
                                         <div className="space-y-1">
-                                            <label className="text-xs font-bold text-slate-700">পপআপ দেখানোর ফ্রিকোয়েন্সি</label>
+                                            <label className="text-xs font-bold text-slate-700">ফ্রিকোয়েন্সি</label>
                                             <select
                                                 value={formData.popup_frequency}
                                                 onChange={(e) => setFormData({ ...formData, popup_frequency: e.target.value as any })}
-                                                className="w-full text-xs font-semibold rounded-xl border-slate-200 focus:border-brand-500 focus:ring-brand-500"
+                                                className="w-full text-xs font-semibold rounded-xl border-slate-200 focus:border-brand-500 focus:ring-brand-500 bg-white"
                                             >
-                                                <option value="once_per_session">সেশন প্রতি ১ বার (সুপারিশকৃত)</option>
+                                                <option value="once_per_session">সেশনে ১ বার</option>
                                                 <option value="once_per_24h">২৪ ঘণ্টায় ১ বার</option>
                                                 <option value="always">প্রতি পেজ রিফ্রেশে</option>
                                             </select>
                                         </div>
-                                    </>
-                                ) : (
-                                    <div className="space-y-1 sm:col-span-2">
-                                        <label className="text-xs font-bold text-slate-700">অগ্রাধিকার ক্রম (Order Priority)</label>
-                                        <input
-                                            type="number"
-                                            value={formData.order}
-                                            onChange={(e) => setFormData({ ...formData, order: parseInt(e.target.value) || 0 })}
-                                            placeholder="0"
-                                            className="w-full text-xs rounded-xl border-slate-200 focus:border-brand-500 focus:ring-brand-500"
-                                        />
                                     </div>
-                                )}
-                            </div>
+                                </div>
+                            ) : (
+                                <div className="space-y-1">
+                                    <label className="text-xs font-bold text-slate-700">অগ্রাধিকার ক্রম (Order Priority)</label>
+                                    <input
+                                        type="number"
+                                        value={formData.order}
+                                        onChange={(e) => setFormData({ ...formData, order: parseInt(e.target.value) || 0 })}
+                                        placeholder="0"
+                                        className="w-full text-xs rounded-xl border-slate-200 focus:border-brand-500 focus:ring-brand-500"
+                                    />
+                                </div>
+                            )}
 
                             {/* Schedule Duration */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3.5 bg-slate-50/70 rounded-2xl border border-slate-200">

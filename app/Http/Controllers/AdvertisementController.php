@@ -35,6 +35,7 @@ class AdvertisementController extends Controller implements HasMiddleware
 
         $slotFilter = $request->query('slot');
         $statusFilter = $request->query('status');
+        $audienceFilter = $request->query('audience');
 
         if (!Schema::hasTable('advertisements')) {
             $ads = collect([]);
@@ -47,6 +48,10 @@ class AdvertisementController extends Controller implements HasMiddleware
 
             if ($slotFilter) {
                 $query->where('slot', $slotFilter);
+            }
+
+            if ($audienceFilter) {
+                $query->where('audience_target', $audienceFilter);
             }
 
             if ($statusFilter === 'active') {
@@ -124,6 +129,7 @@ class AdvertisementController extends Controller implements HasMiddleware
             'filters' => [
                 'slot' => $slotFilter ?? '',
                 'status' => $statusFilter ?? '',
+                'audience' => $audienceFilter ?? '',
             ]
         ]);
     }
@@ -138,18 +144,25 @@ class AdvertisementController extends Controller implements HasMiddleware
         $request->merge([
             'is_active' => $request->boolean('is_active'),
             'open_in_new_tab' => $request->boolean('open_in_new_tab', true),
+            'can_skip' => $request->boolean('can_skip', true),
         ]);
 
         $request->validate([
             'title' => 'required|string|max:255',
             'slot' => 'required|string|max:100',
             'size_variant' => 'required|string|max:100',
+            'custom_width' => 'nullable|integer|min:20|max:3000',
+            'custom_height' => 'nullable|integer|min:20|max:3000',
             'type' => 'required|in:image,code',
             'image_url' => 'nullable|string|max:1000',
+            'image_fit' => 'nullable|in:contain,cover',
             'image_file' => 'nullable|file|image|max:8192',
             'target_url' => 'nullable|string|max:1000',
             'code_snippet' => 'nullable|string',
             'device_target' => 'required|in:all,desktop,mobile',
+            'audience_target' => 'nullable|in:all,guests_only,users_only,creators_only',
+            'can_skip' => 'boolean',
+            'skip_timer_seconds' => 'nullable|integer|min:0|max:60',
             'popup_delay_seconds' => 'nullable|integer|min:0|max:120',
             'popup_frequency' => 'nullable|in:once_per_session,once_per_24h,always',
             'order' => 'nullable|integer',
@@ -159,8 +172,10 @@ class AdvertisementController extends Controller implements HasMiddleware
         ]);
 
         $data = $request->only([
-            'title', 'slot', 'size_variant', 'type', 'target_url',
-            'open_in_new_tab', 'code_snippet', 'device_target',
+            'title', 'slot', 'size_variant', 'custom_width', 'custom_height',
+            'type', 'target_url', 'image_fit',
+            'open_in_new_tab', 'code_snippet', 'device_target', 'audience_target',
+            'can_skip', 'skip_timer_seconds',
             'popup_delay_seconds', 'popup_frequency', 'order',
             'is_active', 'start_date', 'end_date'
         ]);
@@ -205,17 +220,26 @@ class AdvertisementController extends Controller implements HasMiddleware
         if ($request->has('open_in_new_tab')) {
             $request->merge(['open_in_new_tab' => $request->boolean('open_in_new_tab')]);
         }
+        if ($request->has('can_skip')) {
+            $request->merge(['can_skip' => $request->boolean('can_skip')]);
+        }
 
         $request->validate([
             'title' => 'required|string|max:255',
             'slot' => 'required|string|max:100',
             'size_variant' => 'required|string|max:100',
+            'custom_width' => 'nullable|integer|min:20|max:3000',
+            'custom_height' => 'nullable|integer|min:20|max:3000',
             'type' => 'required|in:image,code',
             'image_url' => 'nullable|string|max:1000',
+            'image_fit' => 'nullable|in:contain,cover',
             'image_file' => 'nullable|file|image|max:8192',
             'target_url' => 'nullable|string|max:1000',
             'code_snippet' => 'nullable|string',
             'device_target' => 'required|in:all,desktop,mobile',
+            'audience_target' => 'nullable|in:all,guests_only,users_only,creators_only',
+            'can_skip' => 'nullable|boolean',
+            'skip_timer_seconds' => 'nullable|integer|min:0|max:60',
             'popup_delay_seconds' => 'nullable|integer|min:0|max:120',
             'popup_frequency' => 'nullable|in:once_per_session,once_per_24h,always',
             'order' => 'nullable|integer',
@@ -225,8 +249,10 @@ class AdvertisementController extends Controller implements HasMiddleware
         ]);
 
         $data = $request->only([
-            'title', 'slot', 'size_variant', 'type', 'target_url',
-            'open_in_new_tab', 'code_snippet', 'device_target',
+            'title', 'slot', 'size_variant', 'custom_width', 'custom_height',
+            'type', 'target_url', 'image_fit',
+            'open_in_new_tab', 'code_snippet', 'device_target', 'audience_target',
+            'can_skip', 'skip_timer_seconds',
             'popup_delay_seconds', 'popup_frequency', 'order',
             'start_date', 'end_date'
         ]);

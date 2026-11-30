@@ -9,10 +9,16 @@ export interface AdData {
     size_variant: string;
     type: 'image' | 'code';
     image_url?: string;
+    image_fit?: 'contain' | 'cover';
     target_url?: string;
     open_in_new_tab: boolean;
     code_snippet?: string;
     device_target: 'all' | 'desktop' | 'mobile';
+    audience_target?: 'all' | 'guests_only' | 'users_only' | 'creators_only';
+    can_skip?: boolean;
+    skip_timer_seconds?: number;
+    custom_width?: number | null;
+    custom_height?: number | null;
     order: number;
 }
 
@@ -168,28 +174,33 @@ export default function AdSlot({
                         target={ad.open_in_new_tab ? '_blank' : '_self'}
                         rel="noreferrer noopener"
                         onClick={handleClick}
-                        className={`relative block overflow-hidden rounded-xl border border-slate-200/80 shadow-2xs hover:shadow-md transition-all duration-300 active:scale-[0.99] ${getVariantClasses()}`}
+                        style={ad.custom_width && ad.custom_height ? { maxWidth: `${ad.custom_width}px`, aspectRatio: `${ad.custom_width}/${ad.custom_height}` } : undefined}
+                        className={`relative block overflow-hidden rounded-xl border border-slate-200/80 shadow-2xs hover:shadow-md transition-all duration-300 active:scale-[0.99] bg-slate-900/5 ${getVariantClasses()}`}
                         title={ad.title}
                     >
                         <img
                             src={ad.image_url}
                             alt={ad.title}
-                            className="w-full h-full object-cover object-center rounded-xl"
+                            className={`w-full h-full ${ad.image_fit === 'contain' ? 'object-contain' : 'object-cover'} object-center rounded-xl`}
                             loading="lazy"
                         />
                     </a>
                 ) : (
-                    <div className={`relative overflow-hidden rounded-xl border border-slate-200/80 shadow-2xs ${getVariantClasses()}`}>
+                    <div
+                        style={ad.custom_width && ad.custom_height ? { maxWidth: `${ad.custom_width}px`, aspectRatio: `${ad.custom_width}/${ad.custom_height}` } : undefined}
+                        className={`relative overflow-hidden rounded-xl border border-slate-200/80 shadow-2xs bg-slate-900/5 ${getVariantClasses()}`}
+                    >
                         <img
                             src={ad.image_url}
                             alt={ad.title}
-                            className="w-full h-full object-cover object-center rounded-xl"
+                            className={`w-full h-full ${ad.image_fit === 'contain' ? 'object-contain' : 'object-cover'} object-center rounded-xl`}
                             loading="lazy"
                         />
                     </div>
                 )
             ) : ad.type === 'code' && ad.code_snippet ? (
                 <div
+                    style={ad.custom_width && ad.custom_height ? { maxWidth: `${ad.custom_width}px`, aspectRatio: `${ad.custom_width}/${ad.custom_height}` } : undefined}
                     className={`relative overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50 flex items-center justify-center ${getVariantClasses()}`}
                     dangerouslySetInnerHTML={{ __html: ad.code_snippet }}
                 />

@@ -1,12 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { usePage } from '@inertiajs/react';
-import { X, ExternalLink } from 'lucide-react';
+import { X, ExternalLink, Clock, Play } from 'lucide-react';
 import { AdData } from './AdSlot';
 
 export default function AdPopupModal() {
     const { active_ads, auth } = usePage().props as { active_ads?: Record<string, any[]>; auth?: { user?: any } };
     const [isVisible, setIsVisible] = useState(false);
     const [ad, setAd] = useState<any | null>(null);
+    const [countdown, setCountdown] = useState<number>(5);
+    const [canDismiss, setCanDismiss] = useState<boolean>(false);
+    const timerRef = useRef<NodeJS.Timeout | null>(null);
 
     useEffect(() => {
         const popupAds = active_ads?.['popup_modal'] || [];
@@ -45,6 +48,11 @@ export default function AdPopupModal() {
             setAd(candidateAd);
             setIsVisible(true);
 
+            // Initialize skip countdown timer
+            const skipTimer = candidateAd.can_skip !== false ? (candidateAd.skip_timer_seconds ?? 5) : 10;
+            setCountdown(skipTimer);
+            setCanDismiss(skipTimer === 0);
+
             // Track impression
             fetch(`/ads/${candidateAd.id}/impression`, {
                 method: 'POST',
@@ -58,6 +66,30 @@ export default function AdPopupModal() {
 
         return () => clearTimeout(timer);
     }, [active_ads, auth]);
+
+    // Handle skip countdown timer ticking
+    useEffect(() => {
+        if (!isVisible || !ad) return;
+
+        if (countdown > 0) {
+            timerRef.current = setTimeout(() => {
+                setCountdown((prev) => {
+                    const next = prev - 1;
+                    if (next <= 0) {
+                        setCanDismiss(true);
+                        return 0;
+                    }
+                    return next;
+                });
+            }, 1000);
+        } else {
+            setCanDismiss(true);
+        }
+
+        return () => {
+            if (timerRef.current) clearTimeout(timerRef.current);
+        };
+    }, [isVisible, ad, countdown]);
 
     if (!isVisible || !ad) return null;
 
@@ -95,24 +127,54 @@ export default function AdPopupModal() {
         }
     };
 
+    const isContain = ad.image_fit === 'contain';
+
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-300">
-            {/* Backdrop click to dismiss */}
-            <div className="fixed inset-0" onClick={handleClose} />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-300">
+            {/* Backdrop click to dismiss if countdown reached */}
+            <div className="fixed inset-0" onClick={() => canDismiss && handleClose()} />
 
             {/* Modal Box */}
             <div
                 className={`relative z-10 w-full ${getModalContainerClasses()} bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/20 transform transition-all animate-in zoom-in-95 duration-300 flex flex-col`}
+                style={ad.custom_width && ad.custom_height ? { maxWidth: `${ad.custom_width}px`, aspectRatio: `${ad.custom_width}/${ad.custom_height}` } : undefined}
             >
-                {/* Floating Close Button */}
-                <button
-                    type="button"
-                    onClick={handleClose}
-                    className="absolute top-3 right-3 z-20 w-9 h-9 flex items-center justify-center bg-slate-900/80 hover:bg-slate-900 text-white rounded-full shadow-lg backdrop-blur-md transition-all active:scale-95"
-                    aria-label="বিজ্ঞাপন বন্ধ করুন"
-                >
-                    <X className="w-5 h-5" />
-                </button>
+                {/* Top Control Bar: Countdown Timer & Skip Button */}
+                <div className="absolute top-3 right-3 z-30 flex items-center gap-2">
+                    {/* Live Countdown Badge */}
+                    {!canDismiss && countdown > 0 && (
+                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/85 text-white/95 text-xs font-bold shadow-lg backdrop-blur-md border border-white/10 select-none animate-pulse">
+                            <Clock className="w-3.5 h-3.5 text-amber-400" />
+                            <span>{countdown}s পর স্কিপ</span>
+                        </div>
+                    )}
+
+                    {/* High-visibility Skip Button once countdown is done */}
+                    {canDismiss && (
+                        <button
+                            type="button"
+                            onClick={handleClose}
+                            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-900/90 hover:bg-slate-900 text-white text-xs font-extrabold shadow-xl backdrop-blur-md border border-white/20 active:scale-95 transition-all cursor-pointer group"
+                            aria-label="বিজ্ঞাপন স্কিপ করুন"
+                        >
+                            <span>স্কিপ করুন</span>
+                            <X className="w-4 h-4 text-rose-400 group-hover:text-rose-300" />
+                        </button>
+                    )}
+
+                    {/* Standard Icon Dismiss Button (enabled once canDismiss) */}
+                    {canDismiss && (
+                        <button
+                            type="button"
+                            onClick={handleClose}
+                            className="w-8 h-8 flex items-center justify-center bg-slate-900/80 hover:bg-slate-900 text-white rounded-full shadow-lg backdrop-blur-md border border-white/10 transition-all active:scale-95 cursor-pointer"
+                            aria-label="বন্ধ করুন"
+                            title="বিজ্ঞাপন বন্ধ করুন"
+                        >
+                            <X className="w-4 h-4" />
+                        </button>
+                    )}
+                </div>
 
                 {/* Ad Content */}
                 {ad.type === 'image' && ad.image_url ? (
@@ -122,33 +184,33 @@ export default function AdPopupModal() {
                             target={ad.open_in_new_tab ? '_blank' : '_self'}
                             rel="noreferrer noopener"
                             onClick={handleClick}
-                            className="w-full h-full block relative group cursor-pointer overflow-hidden"
+                            className="w-full h-full block relative group cursor-pointer overflow-hidden bg-slate-950 flex items-center justify-center"
                         >
                             <img
                                 src={ad.image_url}
                                 alt={ad.title}
-                                className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.02]"
+                                className={`w-full h-full ${isContain ? 'object-contain' : 'object-cover'} object-center transition-transform duration-500 group-hover:scale-[1.01]`}
                             />
-                            {/* Subtle Sponsor Indicator */}
-                            <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/60 text-white/90 text-[10px] font-semibold backdrop-blur-md">
+                            {/* Sponsor Indicator */}
+                            <span className="absolute bottom-3 left-3 px-2.5 py-0.5 rounded-md bg-slate-900/75 text-white/90 text-[10px] font-bold backdrop-blur-md border border-white/10">
                                 Sponsored
                             </span>
                         </a>
                     ) : (
-                        <div className="w-full h-full relative overflow-hidden">
+                        <div className="w-full h-full relative overflow-hidden bg-slate-950 flex items-center justify-center">
                             <img
                                 src={ad.image_url}
                                 alt={ad.title}
-                                className="w-full h-full object-cover object-center"
+                                className={`w-full h-full ${isContain ? 'object-contain' : 'object-cover'} object-center`}
                             />
-                            <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/60 text-white/90 text-[10px] font-semibold backdrop-blur-md">
+                            <span className="absolute bottom-3 left-3 px-2.5 py-0.5 rounded-md bg-slate-900/75 text-white/90 text-[10px] font-bold backdrop-blur-md border border-white/10">
                                 Sponsored
                             </span>
                         </div>
                     )
                 ) : ad.type === 'code' && ad.code_snippet ? (
                     <div
-                        className="w-full h-full p-4 overflow-auto flex items-center justify-center"
+                        className="w-full h-full p-4 overflow-auto flex items-center justify-center bg-white"
                         dangerouslySetInnerHTML={{ __html: ad.code_snippet }}
                     />
                 ) : null}

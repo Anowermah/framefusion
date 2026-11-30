@@ -39,13 +39,16 @@ class HandleInertiaRequests extends Middleware
                 'error' => fn () => $request->session()->get('error'),
             ],
             'platform_settings' => fn () => \App\Models\PlatformSetting::allKeyMap(),
-            'active_ads' => function () {
+            'active_ads' => function () use ($request) {
                 try {
                     \App\Models\Advertisement::ensureTableExists();
                     if (!\Illuminate\Support\Facades\Schema::hasTable('advertisements')) {
                         return (object)[];
                     }
-                    $ads = \App\Models\Advertisement::active()->get();
+                    $user = $request->user();
+                    $ads = \App\Models\Advertisement::active()
+                        ->forAudience($user)
+                        ->get();
                     return $ads->groupBy('slot');
                 } catch (\Throwable $e) {
                     return (object)[];

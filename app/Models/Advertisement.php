@@ -159,12 +159,18 @@ class Advertisement extends Model
         'title',
         'slot',
         'size_variant',
+        'custom_width',
+        'custom_height',
         'type',
         'image_url',
+        'image_fit',
         'target_url',
         'open_in_new_tab',
         'code_snippet',
         'device_target',
+        'audience_target',
+        'can_skip',
+        'skip_timer_seconds',
         'popup_delay_seconds',
         'popup_frequency',
         'is_active',
@@ -178,6 +184,10 @@ class Advertisement extends Model
     protected $casts = [
         'open_in_new_tab' => 'boolean',
         'is_active' => 'boolean',
+        'can_skip' => 'boolean',
+        'skip_timer_seconds' => 'integer',
+        'custom_width' => 'integer',
+        'custom_height' => 'integer',
         'popup_delay_seconds' => 'integer',
         'impressions_count' => 'integer',
         'clicks_count' => 'integer',
@@ -216,6 +226,23 @@ class Advertisement extends Model
     }
 
     /**
+     * Scope for audience targeting (guests, logged-in users, creators/admins)
+     */
+    public function scopeForAudience(Builder $query, $user = null): Builder
+    {
+        if ($user === null) {
+            return $query->whereIn('audience_target', ['all', 'guests_only']);
+        }
+
+        $roles = ['all', 'users_only'];
+        if (isset($user->role) && in_array($user->role, ['creator', 'admin'])) {
+            $roles[] = 'creators_only';
+        }
+
+        return $query->whereIn('audience_target', $roles);
+    }
+
+    /**
      * Auto-create advertisements table if missing in MySQL/Shared Hosting
      */
     public static function ensureTableExists(): void
@@ -227,12 +254,18 @@ class Advertisement extends Model
                     $table->string('title');
                     $table->string('slot');
                     $table->string('size_variant')->default('leaderboard_standard');
+                    $table->integer('custom_width')->nullable();
+                    $table->integer('custom_height')->nullable();
                     $table->string('type')->default('image');
                     $table->string('image_url')->nullable();
+                    $table->string('image_fit')->default('contain');
                     $table->string('target_url')->nullable();
                     $table->boolean('open_in_new_tab')->default(true);
                     $table->text('code_snippet')->nullable();
                     $table->string('device_target')->default('all');
+                    $table->string('audience_target')->default('all');
+                    $table->boolean('can_skip')->default(true);
+                    $table->integer('skip_timer_seconds')->default(5);
                     $table->integer('popup_delay_seconds')->default(3);
                     $table->string('popup_frequency')->default('once_per_session');
                     $table->boolean('is_active')->default(true);
@@ -245,6 +278,29 @@ class Advertisement extends Model
 
                     $table->index(['slot', 'is_active']);
                     $table->index(['device_target', 'is_active']);
+                    $table->index(['audience_target', 'is_active']);
+                });
+            } else {
+                // Ensure new audience and skip timer columns exist if table already exists
+                \Illuminate\Support\Facades\Schema::table('advertisements', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    if (!\Illuminate\Support\Facades\Schema::hasColumn('advertisements', 'audience_target')) {
+                        $table->string('audience_target')->default('all');
+                    }
+                    if (!\Illuminate\Support\Facades\Schema::hasColumn('advertisements', 'can_skip')) {
+                        $table->boolean('can_skip')->default(true);
+                    }
+                    if (!\Illuminate\Support\Facades\Schema::hasColumn('advertisements', 'skip_timer_seconds')) {
+                        $table->integer('skip_timer_seconds')->default(5);
+                    }
+                    if (!\Illuminate\Support\Facades\Schema::hasColumn('advertisements', 'image_fit')) {
+                        $table->string('image_fit')->default('contain');
+                    }
+                    if (!\Illuminate\Support\Facades\Schema::hasColumn('advertisements', 'custom_width')) {
+                        $table->integer('custom_width')->nullable();
+                    }
+                    if (!\Illuminate\Support\Facades\Schema::hasColumn('advertisements', 'custom_height')) {
+                        $table->integer('custom_height')->nullable();
+                    }
                 });
             }
         } catch (\Throwable $e) {

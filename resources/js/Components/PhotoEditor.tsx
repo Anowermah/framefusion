@@ -866,8 +866,11 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                 // Synchronously save to sessionStorage & localStorage for zero-lag instant preview
                 try {
                     sessionStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(instantSupporter));
+                } catch (e) {}
+                try {
                     localStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(instantSupporter));
-
+                } catch (e) {}
+                try {
                     const existingStr = sessionStorage.getItem(`all_recent_supporters_${campaign.id}`) || '[]';
                     const existingList = JSON.parse(existingStr);
                     const updatedList = [instantSupporter, ...(Array.isArray(existingList) ? existingList : [])].slice(0, 10);
@@ -958,12 +961,14 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
 
     const handleGoToCommunityWall = async (e: React.MouseEvent) => {
         e.preventDefault();
-        if (uploadPromiseRef.current && isUploadingShowcase) {
+        if (uploadPromiseRef.current) {
             try {
                 await uploadPromiseRef.current;
             } catch (err) {}
         }
-        router.visit(`/campaigns/${campaign.slug}#community-wall`);
+        router.visit(`/campaigns/${campaign.slug}#community-wall`, {
+            preserveState: false,
+        });
     };
 
     const handleAutoCenter = () => {

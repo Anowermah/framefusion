@@ -90,7 +90,7 @@ class SupportersShowcaseTest extends TestCase
     {
         $supporter = CampaignSupporter::create([
             'campaign_id' => $this->campaign->id,
-            'name' => 'Happy User',
+            'supporter_name' => 'Happy User',
             'status' => 'published',
             'photo_url' => '/storage/supporters/test.png',
             'likes_count' => 5,
@@ -105,11 +105,52 @@ class SupportersShowcaseTest extends TestCase
         $this->assertEquals(6, $supporter->fresh()->likes_count);
     }
 
+    public function test_supporter_can_upload_photo_via_form_data(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+
+        $file = \Illuminate\Http\UploadedFile::fake()->image('framed_photo.jpg', 400, 400);
+
+        $response = $this->post("/campaigns/{$this->campaign->id}/generate", [
+            'supporter_name' => 'Binary Supporter',
+            'share_to_showcase' => '1',
+            'framed_photo' => $file,
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('showcase_status', 'published');
+
+        $this->assertDatabaseHas('campaign_supporters', [
+            'campaign_id' => $this->campaign->id,
+            'supporter_name' => 'Binary Supporter',
+            'status' => 'published',
+        ]);
+    }
+
+    public function test_get_supporters_api_returns_published_photos(): void
+    {
+        CampaignSupporter::create([
+            'campaign_id' => $this->campaign->id,
+            'supporter_name' => 'Showcase User',
+            'status' => 'published',
+            'photo_url' => '/storage/supporters/showcase.jpg',
+            'likes_count' => 3,
+        ]);
+
+        $response = $this->getJson("/campaigns/{$this->campaign->id}/supporters");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonCount(1, 'supporters')
+            ->assertJsonPath('supporters.0.supporter_name', 'Showcase User');
+    }
+
     public function test_campaign_creator_can_approve_and_delete_supporter_photo(): void
     {
         $supporter = CampaignSupporter::create([
             'campaign_id' => $this->campaign->id,
-            'name' => 'Pending User',
+            'supporter_name' => 'Pending User',
             'status' => 'pending',
             'photo_url' => '/storage/supporters/test.png',
         ]);

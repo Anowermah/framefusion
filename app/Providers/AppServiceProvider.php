@@ -122,48 +122,68 @@ class AppServiceProvider extends ServiceProvider
             // Auto-heal missing Twibbonize columns on campaigns table
             try {
                 if (Schema::hasTable('campaigns')) {
-                    Schema::table('campaigns', function (Blueprint $table) {
-                        if (!Schema::hasColumn('campaigns', 'caption_template')) {
+                    if (!Schema::hasColumn('campaigns', 'caption_template')) {
+                        Schema::table('campaigns', function (Blueprint $table) {
                             $table->text('caption_template')->nullable();
-                        }
-                        if (!Schema::hasColumn('campaigns', 'action_link_url')) {
+                        });
+                    }
+                    if (!Schema::hasColumn('campaigns', 'action_link_url')) {
+                        Schema::table('campaigns', function (Blueprint $table) {
                             $table->string('action_link_url')->nullable();
-                        }
-                        if (!Schema::hasColumn('campaigns', 'action_link_text')) {
+                        });
+                    }
+                    if (!Schema::hasColumn('campaigns', 'action_link_text')) {
+                        Schema::table('campaigns', function (Blueprint $table) {
                             $table->string('action_link_text')->nullable();
-                        }
-                        if (!Schema::hasColumn('campaigns', 'slots_config')) {
+                        });
+                    }
+                    if (!Schema::hasColumn('campaigns', 'slots_config')) {
+                        Schema::table('campaigns', function (Blueprint $table) {
                             $table->json('slots_config')->nullable();
-                        }
-                        if (!Schema::hasColumn('campaigns', 'enable_showcase')) {
+                        });
+                    }
+                    if (!Schema::hasColumn('campaigns', 'enable_showcase')) {
+                        Schema::table('campaigns', function (Blueprint $table) {
                             $table->boolean('enable_showcase')->default(true);
-                        }
-                        if (!Schema::hasColumn('campaigns', 'showcase_mode')) {
-                            $table->string('showcase_mode')->default('instant');
-                        }
-                    });
+                        });
+                    }
+                    if (!Schema::hasColumn('campaigns', 'showcase_mode')) {
+                        Schema::table('campaigns', function (Blueprint $table) {
+                            $table->string('showcase_mode', 50)->default('instant');
+                        });
+                    }
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Campaigns schema auto-heal: ' . $e->getMessage());
+            }
 
             // Auto-heal missing showcase columns on campaign_supporters table
             try {
                 if (Schema::hasTable('campaign_supporters')) {
-                    Schema::table('campaign_supporters', function (Blueprint $table) {
-                        if (!Schema::hasColumn('campaign_supporters', 'photo_url')) {
-                            $table->string('photo_url')->nullable();
-                        }
-                        if (!Schema::hasColumn('campaign_supporters', 'status')) {
-                            $table->string('status')->default('published');
-                        }
-                        if (!Schema::hasColumn('campaign_supporters', 'likes_count')) {
+                    if (!Schema::hasColumn('campaign_supporters', 'photo_url')) {
+                        Schema::table('campaign_supporters', function (Blueprint $table) {
+                            $table->string('photo_url', 500)->nullable();
+                        });
+                    }
+                    if (!Schema::hasColumn('campaign_supporters', 'status')) {
+                        Schema::table('campaign_supporters', function (Blueprint $table) {
+                            $table->string('status', 50)->default('published')->index();
+                        });
+                    }
+                    if (!Schema::hasColumn('campaign_supporters', 'likes_count')) {
+                        Schema::table('campaign_supporters', function (Blueprint $table) {
                             $table->integer('likes_count')->default(0);
-                        }
-                        if (!Schema::hasColumn('campaign_supporters', 'is_featured')) {
+                        });
+                    }
+                    if (!Schema::hasColumn('campaign_supporters', 'is_featured')) {
+                        Schema::table('campaign_supporters', function (Blueprint $table) {
                             $table->boolean('is_featured')->default(false);
-                        }
-                    });
+                        });
+                    }
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Supporters schema auto-heal: ' . $e->getMessage());
+            }
 
             try {
                 if (Schema::hasTable('campaign_frames')) {

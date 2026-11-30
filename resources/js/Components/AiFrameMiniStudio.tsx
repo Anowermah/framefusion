@@ -322,21 +322,38 @@ export default function AiFrameMiniStudio({
                     try {
                         const thumbCanvas = document.createElement('canvas');
                         renderToCanvas(thumbCanvas, 400, 400);
-                        const thumbData = thumbCanvas.toDataURL('image/jpeg', 0.85);
 
-                        fetch(`/campaigns/${campaign.id}/generate`, {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'Accept': 'application/json',
-                                'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as any)?.content || '',
-                            },
-                            body: JSON.stringify({
-                                share_to_showcase: true,
-                                supporter_name: customName || 'Anonymous Supporter',
-                                framed_photo_base64: thumbData,
-                            }),
-                        }).catch(console.warn);
+                        thumbCanvas.toBlob((thumbBlob) => {
+                            const formData = new FormData();
+                            formData.append('share_to_showcase', '1');
+                            formData.append('supporter_name', customName || 'Anonymous Supporter');
+
+                            if (thumbBlob) {
+                                formData.append('framed_photo', thumbBlob, `supporter-${campaign.id}.jpg`);
+                            }
+                            try {
+                                const thumbData = thumbCanvas.toDataURL('image/jpeg', 0.85);
+                                formData.append('framed_photo_base64', thumbData);
+                            } catch (e) {}
+
+                            fetch(`/campaigns/${campaign.id}/generate`, {
+                                method: 'POST',
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as any)?.content || '',
+                                },
+                                body: formData,
+                            })
+                            .then(res => res.json())
+                            .then(data => {
+                                if (data?.supporter) {
+                                    try {
+                                        sessionStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(data.supporter));
+                                    } catch (e) {}
+                                }
+                            })
+                            .catch(console.warn);
+                        }, 'image/jpeg', 0.85);
                     } catch (e) {
                         console.warn('Showcase thumb export error:', e);
                     }

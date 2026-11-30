@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import CampaignCard, { CampaignData } from '@/Components/CampaignCard';
@@ -95,6 +95,39 @@ export default function Show({
     const [likedIds, setLikedIds] = useState<Set<number>>(new Set());
     const [previewPhoto, setPreviewPhoto] = useState<SupporterShowcaseItem | null>(null);
     const [activeFilter, setActiveFilter] = useState<'all' | 'popular'>('all');
+
+    // Keep supporters list synced with server, session storage, and props
+    useEffect(() => {
+        let initialList = Array.isArray(showcaseSupporters) ? [...showcaseSupporters] : [];
+
+        // Check if user just framed a photo in this session
+        try {
+            const rawStored = sessionStorage.getItem(`recent_supporter_${campaign.id}`);
+            if (rawStored) {
+                const recentItem = JSON.parse(rawStored);
+                if (recentItem && recentItem.photo_url && !initialList.some(s => s.id === recentItem.id)) {
+                    initialList = [recentItem, ...initialList];
+                }
+            }
+        } catch (e) {}
+
+        setSupportersList(initialList);
+        setPendingList(pendingSupporters || []);
+
+        // Also fetch fresh published supporters list from server in background
+        fetch(`/campaigns/${campaign.id}/supporters`, { headers: { Accept: 'application/json' } })
+            .then(res => res.json())
+            .then(data => {
+                if (data?.success && Array.isArray(data.supporters) && data.supporters.length > 0) {
+                    setSupportersList(prev => {
+                        const incomingIds = new Set(data.supporters.map((s: any) => s.id));
+                        const sessionOnly = prev.filter(p => !incomingIds.has(p.id));
+                        return [...sessionOnly, ...data.supporters];
+                    });
+                }
+            })
+            .catch(() => {});
+    }, [showcaseSupporters, pendingSupporters, campaign.id]);
 
     const handleLikeSupporter = async (supporterId: number) => {
         if (likedIds.has(supporterId)) return;
@@ -580,7 +613,7 @@ export default function Show({
                 </div>
 
                 {/* Community Supporters Showcase Wall */}
-                <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-10 space-y-6">
+                <div id="community-wall" className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-10 space-y-6 scroll-mt-24">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
                             <div className="flex items-center gap-2">

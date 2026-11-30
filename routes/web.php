@@ -163,6 +163,7 @@ Route::options('/storage/{path}', function () {
 
 
 // Campaign Actions (Guest & User)
+Route::get('/campaigns/{id}/supporters', [CampaignController::class, 'getSupporters'])->name('campaigns.supporters.list');
 Route::post('/campaigns/{id}/generate', [CampaignController::class, 'generate'])->name('campaigns.generate');
 Route::post('/campaigns/{id}/supporters/{supporterId}/like', [CampaignController::class, 'likeSupporter'])->name('campaigns.supporters.like');
 Route::post('/campaigns/{id}/supporters/{supporterId}/status', [CampaignController::class, 'updateSupporterStatus'])->name('campaigns.supporters.status')->middleware('auth');

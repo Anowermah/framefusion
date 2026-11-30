@@ -819,9 +819,20 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                     colors: ['#635BFF', '#8B5CF6', '#FF6B8A', '#10B981', '#F59E0B'],
                 });
 
-                // Generate lightweight 400x400 thumbnail for community showcase if opted in
-                let thumbBase64: string | null = null;
+                // Upload framed photo to backend for Community Supporters Showcase
                 if (shareToGallery) {
+                    const formData = new FormData();
+                    formData.append('share_to_showcase', '1');
+                    formData.append('supporter_name', supporterName || '');
+                    formData.append('format', exportFormat);
+                    formData.append('quality', exportQuality);
+
+                    // 1. Primary: Send blob directly as binary file (100% reliable)
+                    if (blob) {
+                        formData.append('framed_photo', blob, `supporter-${campaign.id}.jpg`);
+                    }
+
+                    // 2. Also generate lightweight thumbnail base64 if canvas is origin-clean
                     try {
                         const thumbCanvas = document.createElement('canvas');
                         thumbCanvas.width = 400;
@@ -829,36 +840,34 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                         const tCtx = thumbCanvas.getContext('2d');
                         if (tCtx) {
                             tCtx.drawImage(exportCanvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
-                            thumbBase64 = thumbCanvas.toDataURL('image/jpeg', 0.85);
+                            const thumbBase64 = thumbCanvas.toDataURL('image/jpeg', 0.85);
+                            formData.append('framed_photo_base64', thumbBase64);
                         }
                     } catch (e) {
-                        console.warn('Thumbnail generation failed:', e);
+                        console.warn('Thumbnail generation warning:', e);
                     }
-                }
 
-                // Post supporter record & showcase thumbnail to backend
-                fetch(`/campaigns/${campaign.id}/generate`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as any)?.content || '',
-                    },
-                    body: JSON.stringify({
-                        format: exportFormat,
-                        quality: exportQuality,
-                        share_to_showcase: shareToGallery,
-                        supporter_name: supporterName,
-                        framed_photo_base64: thumbBase64,
-                    }),
-                })
-                .then(res => res.json())
-                .then(data => {
-                    if (data?.showcase_status) {
-                        setShowcaseSubmittedStatus(data.showcase_status);
-                    }
-                })
-                .catch(console.warn);
+                    fetch(`/campaigns/${campaign.id}/generate`, {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as any)?.content || '',
+                        },
+                        body: formData,
+                    })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data?.showcase_status) {
+                            setShowcaseSubmittedStatus(data.showcase_status);
+                        }
+                        if (data?.supporter) {
+                            try {
+                                sessionStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(data.supporter));
+                            } catch (e) {}
+                        }
+                    })
+                    .catch(console.warn);
+                }
 
                 setIsDownloading(false);
                 setShowSuccessModal(true);
@@ -2169,24 +2178,36 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                             </button>
                         </div>
 
-                        <div className="space-y-3 pt-2">
-                            <button
-                                onClick={handleDownload}
-                                className="w-full py-3 text-sm font-bold text-white bg-brand-500 hover:bg-brand-600 rounded-xl shadow-md transition-all active:scale-95"
-                            >
-                                {t('downloadAgain')}
-                            </button>
+                        <div className="space-y-2.5 pt-2">
+                            {shareToGallery && (
+                                <Link
+                                    href={`/campaigns/${campaign.slug}#community-wall`}
+                                    className="w-full py-3 px-4 text-sm font-black text-white bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 hover:from-purple-700 hover:to-indigo-800 rounded-2xl shadow-lg shadow-purple-600/30 flex items-center justify-center gap-2 active:scale-95 transition-all ring-2 ring-purple-300/50"
+                                >
+                                    <Sparkles className="w-4 h-4 text-amber-300 fill-amber-300 animate-pulse" />
+                                    <span>{language === 'bn' ? '👀 কমিউনিটি ওয়ালে নিজের ছবি দেখুন' : '👀 View on Community Wall'}</span>
+                                </Link>
+                            )}
 
-                            <button
-                                onClick={() => setShowSuccessModal(false)}
-                                className="w-full py-3 text-sm font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-all"
-                            >
-                                {t('createAnother')}
-                            </button>
+                            <div className="grid grid-cols-2 gap-2">
+                                <button
+                                    onClick={handleDownload}
+                                    className="py-2.5 px-3 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all"
+                                >
+                                    {t('downloadAgain')}
+                                </button>
+
+                                <button
+                                    onClick={() => setShowSuccessModal(false)}
+                                    className="py-2.5 px-3 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all"
+                                >
+                                    {t('createAnother')}
+                                </button>
+                            </div>
 
                             <Link
                                 href={`/campaigns/${campaign.slug}`}
-                                className="block text-xs font-semibold text-brand-600 hover:underline pt-1"
+                                className="block text-xs font-semibold text-brand-600 hover:underline pt-0.5"
                             >
                                 {t('campaignDetails')}
                             </Link>

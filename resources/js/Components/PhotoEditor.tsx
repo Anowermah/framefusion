@@ -7,7 +7,7 @@ import {
     CheckCircle2, Share2, ArrowLeft, Eye, ShieldCheck,
     Type, Copy, Check, MessageCircle, Layers,
     Calendar, Clock, MapPin, User, Award, FileText,
-    Palette, Minus, Plus, X, Loader2
+    Palette, Minus, Plus, X, Loader2, Scissors, Undo2, Wand2
 } from 'lucide-react';
 import { Link, usePage, router } from '@inertiajs/react';
 import { DEFAULT_SLOTS_CONFIG, SlotsConfig, getShapeBorderRadius } from './SlotConfigurator';
@@ -142,6 +142,17 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const [isUploadingShowcase, setIsUploadingShowcase] = useState(false);
     const uploadPromiseRef = useRef<Promise<any> | null>(null);
 
+    // AI Background Removal & Replacement States (WASM / Client-side AI)
+    const [isRemovingBg, setIsRemovingBg] = useState(false);
+    const [bgRemovalProgress, setBgRemovalProgress] = useState(0);
+    const [isBgRemoved, setIsBgRemoved] = useState(false);
+    const [originalUserImage, setOriginalUserImage] = useState<HTMLImageElement | null>(null);
+    const [cutoutImage, setCutoutImage] = useState<HTMLImageElement | null>(null);
+    const [bgMode, setBgMode] = useState<'transparent' | 'color' | 'gradient' | 'blur'>('transparent');
+    const [bgColor, setBgColor] = useState('#FFFFFF');
+    const [bgGradStart, setBgGradStart] = useState('#1E3A8A');
+    const [bgGradEnd, setBgGradEnd] = useState('#3B82F6');
+
     // Close modal on Escape key press
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -154,7 +165,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     }, [showSuccessModal]);
 
     // Tab view for mobile sidebar
-    const [activeTab, setActiveTab] = useState<'transform' | 'text' | 'event' | 'filters' | 'export'>(
+    const [activeTab, setActiveTab] = useState<'transform' | 'text' | 'event' | 'filters' | 'export' | 'bg'>(
         isEventNotice ? 'event' : ((campaign.campaign_type === 'custom_text' || campaign.campaign_type === 'greeting_card') ? 'text' : 'transform')
     );
 
@@ -223,6 +234,9 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                 const img = new Image();
                 img.onload = () => {
                     setUserImage(img);
+                    setOriginalUserImage(img);
+                    setCutoutImage(null);
+                    setIsBgRemoved(false);
                     const savedPos = sessionStorage.getItem('framefusion_preloaded_pos');
                     if (savedPos) {
                         try {
@@ -254,6 +268,12 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             const img = new Image();
             img.onload = () => {
                 setUserImage(img);
+                setOriginalUserImage(img);
+                setCutoutImage(null);
+                setIsBgRemoved(false);
+                setBgRemovalProgress(0);
+                setIsRemovingBg(false);
+                setBgMode('transparent');
                 // Reset defaults on new image load according to Admin Slot settings
                 setZoom(isEventNotice ? (effectiveSlots.photo_slot.zoom || 1) : 1);
                 setPosition(isEventNotice ? { x: effectiveSlots.photo_slot.x, y: effectiveSlots.photo_slot.y } : { x: 0, y: 0 });
@@ -262,6 +282,97 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             img.src = e.target?.result as string;
         };
         reader.readAsDataURL(file);
+    };
+
+    // Client-side AI Background Removal via WASM / WebAssembly (@imgly/background-removal)
+    const handleRemoveBackground = async () => {
+        const sourceImage = originalUserImage || userImage;
+        if (!sourceImage || isRemovingBg) return;
+
+        setIsRemovingBg(true);
+        setBgRemovalProgress(10);
+
+        try {
+            // Pre-scale image to max 1200px on an offscreen canvas to optimize AI WASM inference time
+            const maxDim = 1200;
+            let srcW = sourceImage.naturalWidth || sourceImage.width;
+            let srcH = sourceImage.naturalHeight || sourceImage.height;
+            if (srcW > maxDim || srcH > maxDim) {
+                if (srcW > srcH) {
+                    srcH = Math.round((srcH * maxDim) / srcW);
+                    srcW = maxDim;
+                } else {
+                    srcW = Math.round((srcW * maxDim) / srcH);
+                    srcH = maxDim;
+                }
+            }
+
+            const offscreen = document.createElement('canvas');
+            offscreen.width = srcW;
+            offscreen.height = srcH;
+            const offCtx = offscreen.getContext('2d');
+            if (!offCtx) throw new Error('Could not create offscreen canvas');
+            offCtx.drawImage(sourceImage, 0, 0, srcW, srcH);
+
+            setBgRemovalProgress(25);
+
+            const inputBlob = await new Promise<Blob>((resolve, reject) => {
+                offscreen.toBlob((blob) => {
+                    if (blob) resolve(blob);
+                    else reject(new Error('Canvas to blob conversion failed'));
+                }, 'image/png');
+            });
+
+            setBgRemovalProgress(40);
+
+            // Lazy dynamic import of @imgly/background-removal to keep initial bundle size light
+            const { removeBackground } = await import('@imgly/background-removal');
+
+            setBgRemovalProgress(55);
+
+            const outputBlob = await removeBackground(inputBlob, {
+                progress: (key: string, current: number, total: number) => {
+                    if (total > 0) {
+                        const p = Math.round(55 + (current / total) * 40);
+                        setBgRemovalProgress(Math.min(96, p));
+                    }
+                },
+                model: 'medium',
+            });
+
+            setBgRemovalProgress(97);
+
+            const outputUrl = URL.createObjectURL(outputBlob);
+            const cutout = new Image();
+            cutout.onload = () => {
+                if (!originalUserImage) {
+                    setOriginalUserImage(sourceImage);
+                }
+                setCutoutImage(cutout);
+                setUserImage(cutout);
+                setIsBgRemoved(true);
+                setIsRemovingBg(false);
+                setBgRemovalProgress(100);
+                setActiveTab('bg');
+            };
+            cutout.src = outputUrl;
+        } catch (error) {
+            console.error('AI background removal failed:', error);
+            setIsRemovingBg(false);
+            setBgRemovalProgress(0);
+            alert(language === 'bn' 
+                ? 'এআই ব্যাকগ্রাউন্ড সরাতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন বা অন্য ছবি আপলোড করুন।'
+                : 'AI background removal encountered an issue. Please try again.');
+        }
+    };
+
+    // Restore Original Photo (Undo Cutout)
+    const handleRestoreOriginal = () => {
+        if (originalUserImage) {
+            setUserImage(originalUserImage);
+            setIsBgRemoved(false);
+            setBgMode('transparent');
+        }
     };
 
     // 2. Render Canvas Function
@@ -322,6 +433,27 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
 
             drawW *= zoom;
             drawH *= zoom;
+
+            // If AI background removed and mode is not transparent, render customized studio backdrop
+            if (isBgRemoved) {
+                ctx.save();
+                if (bgMode === 'color') {
+                    ctx.fillStyle = bgColor;
+                    ctx.fillRect(-drawW / 2, -drawH / 2, drawW, drawH);
+                } else if (bgMode === 'gradient') {
+                    const grad = ctx.createLinearGradient(-drawW / 2, -drawH / 2, drawW / 2, drawH / 2);
+                    grad.addColorStop(0, bgGradStart);
+                    grad.addColorStop(1, bgGradEnd);
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(-drawW / 2, -drawH / 2, drawW, drawH);
+                } else if (bgMode === 'blur' && originalUserImage) {
+                    ctx.save();
+                    ctx.filter = 'blur(18px)';
+                    ctx.drawImage(originalUserImage, -drawW / 2, -drawH / 2, drawW, drawH);
+                    ctx.restore();
+                }
+                ctx.restore();
+            }
 
             // Draw image centered at origin
             ctx.drawImage(userImage, -drawW / 2, -drawH / 2, drawW, drawH);
@@ -706,7 +838,8 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         enableWatermark, watermarkText, watermarkPosition,
         campaign.campaign_type,
         eventDate, eventTime, eventVenue, eventTopic, speakerTitle, speakerName,
-        effectiveSlots
+        effectiveSlots,
+        isBgRemoved, bgMode, bgColor, bgGradStart, bgGradEnd, originalUserImage
     ]);
 
     // Re-render display canvas whenever adjustments change
@@ -1111,8 +1244,21 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                     </button>
                                     <button
                                         type="button"
+                                        onClick={() => setActiveTab('bg')}
+                                        className={`flex-1 min-w-[70px] py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 relative ${
+                                            activeTab === 'bg' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
+                                        }`}
+                                    >
+                                        <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                                        <span className="whitespace-nowrap">{language === 'bn' ? 'ব্যাকগ্রাউন্ড' : 'Background'}</span>
+                                        {isBgRemoved && (
+                                            <span className="w-2 h-2 rounded-full bg-emerald-500 absolute top-1.5 right-1.5" />
+                                        )}
+                                    </button>
+                                    <button
+                                        type="button"
                                         onClick={() => setActiveTab('transform')}
-                                        className={`flex-1 min-w-[70px] py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                                        className={`flex-1 min-w-[65px] py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
                                             activeTab === 'transform' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
                                         }`}
                                     >
@@ -1122,7 +1268,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                     <button
                                         type="button"
                                         onClick={() => setActiveTab('filters')}
-                                        className={`flex-1 min-w-[70px] py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                                        className={`flex-1 min-w-[60px] py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
                                             activeTab === 'filters' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
                                         }`}
                                     >
@@ -1132,7 +1278,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                     <button
                                         type="button"
                                         onClick={() => setActiveTab('export')}
-                                        className={`flex-1 min-w-[70px] py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                                        className={`flex-1 min-w-[65px] py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
                                             activeTab === 'export' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
                                         }`}
                                     >
@@ -1144,8 +1290,21 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                 <>
                                     <button
                                         type="button"
+                                        onClick={() => setActiveTab('bg')}
+                                        className={`flex-1 min-w-[65px] py-2 rounded-lg transition-all flex items-center justify-center gap-1 relative ${
+                                            activeTab === 'bg' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
+                                        }`}
+                                    >
+                                        <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                                        <span>{language === 'bn' ? 'ব্যাকগ্রাউন্ড' : 'Background'}</span>
+                                        {isBgRemoved && (
+                                            <span className="w-2 h-2 rounded-full bg-emerald-500 absolute top-1.5 right-1.5" />
+                                        )}
+                                    </button>
+                                    <button
+                                        type="button"
                                         onClick={() => setActiveTab('transform')}
-                                        className={`flex-1 min-w-[65px] py-2 rounded-lg transition-all ${
+                                        className={`flex-1 min-w-[60px] py-2 rounded-lg transition-all ${
                                             activeTab === 'transform' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
                                         }`}
                                     >
@@ -1166,7 +1325,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                     <button
                                         type="button"
                                         onClick={() => setActiveTab('filters')}
-                                        className={`flex-1 min-w-[65px] py-2 rounded-lg transition-all ${
+                                        className={`flex-1 min-w-[60px] py-2 rounded-lg transition-all ${
                                             activeTab === 'filters' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
                                         }`}
                                     >
@@ -1175,7 +1334,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                     <button
                                         type="button"
                                         onClick={() => setActiveTab('export')}
-                                        className={`flex-1 min-w-[65px] py-2 rounded-lg transition-all ${
+                                        className={`flex-1 min-w-[60px] py-2 rounded-lg transition-all ${
                                             activeTab === 'export' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
                                         }`}
                                     >
@@ -1974,6 +2133,230 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                 </div>
                             </div>
                         )}
+
+                        {/* TAB: AI Background Removal & Studio Replacement */}
+                        {activeTab === 'bg' && (
+                            <div className="space-y-4 animate-in fade-in duration-200">
+                                {/* AI Removal Action Card */}
+                                <div className="p-4 rounded-2xl bg-gradient-to-br from-purple-50 via-indigo-50/60 to-purple-50 border border-purple-200/80 shadow-2xs space-y-3">
+                                    <div className="flex items-start gap-3">
+                                        <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-purple-600/20 mt-0.5">
+                                            <Sparkles className="w-5 h-5 text-amber-300" />
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <h4 className="text-xs font-bold text-purple-950 flex items-center gap-1.5">
+                                                <span>{language === 'bn' ? 'এআই ব্যাকগ্রাউন্ড রিমুভার' : 'AI Background Removal'}</span>
+                                                <span className="text-[10px] bg-purple-200/70 text-purple-800 font-extrabold px-1.5 py-0.2 rounded-md">WASM AI</span>
+                                            </h4>
+                                            <p className="text-[11px] text-purple-700 leading-relaxed mt-0.5">
+                                                {language === 'bn'
+                                                    ? 'সম্পূর্ণ বিনামূল্যে ও ব্রাউজার-সাইড সুরক্ষিত এআই দিয়ে ১-ক্লিকে ছবির পেছনের অংশ মুছে ফেলুন।'
+                                                    : '1-click client-side AI background cutout running securely inside your browser.'}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {/* Action Button / Progress Bar */}
+                                    {isRemovingBg ? (
+                                        <div className="space-y-2 bg-white/90 p-3 rounded-xl border border-purple-200">
+                                            <div className="flex items-center justify-between text-xs font-bold text-purple-900">
+                                                <span className="flex items-center gap-1.5">
+                                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-600" />
+                                                    <span>{language === 'bn' ? 'এআই ব্যাকগ্রাউন্ড রিমুভ হচ্ছে...' : 'AI processing background...'}</span>
+                                                </span>
+                                                <span className="font-mono text-purple-600">{bgRemovalProgress}%</span>
+                                            </div>
+                                            <div className="w-full bg-purple-100 rounded-full h-2 overflow-hidden">
+                                                <div 
+                                                    className="bg-gradient-to-r from-purple-600 to-indigo-600 h-2 rounded-full transition-all duration-300"
+                                                    style={{ width: `${bgRemovalProgress}%` }}
+                                                />
+                                            </div>
+                                            <p className="text-[10px] text-slate-500 text-center">
+                                                {language === 'bn' ? 'কয়েক সেকেন্ড অপেক্ষা করুন, ডিভাইস থেকে প্রসেস হচ্ছে...' : 'Processing on-device, please hold on...'}
+                                            </p>
+                                        </div>
+                                    ) : !isBgRemoved ? (
+                                        <button
+                                            type="button"
+                                            onClick={handleRemoveBackground}
+                                            disabled={!userImage}
+                                            className={`w-full py-2.5 px-4 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all active:scale-95 shadow-md ${
+                                                !userImage
+                                                    ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+                                                    : 'bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 hover:from-purple-700 hover:to-indigo-800 text-white shadow-purple-600/25 cursor-pointer'
+                                            }`}
+                                        >
+                                            <Sparkles className="w-4 h-4 text-amber-300 fill-amber-300" />
+                                            <span>
+                                                {!userImage
+                                                    ? (language === 'bn' ? 'প্রথমে ছবি নির্বাচন করুন' : 'Upload photo first')
+                                                    : (language === 'bn' ? '✨ ১-ক্লিকে ব্যাকগ্রাউন্ড সরান' : '✨ 1-Click Remove Background')}
+                                            </span>
+                                        </button>
+                                    ) : (
+                                        <div className="flex items-center gap-2">
+                                            <div className="flex-1 px-3 py-2 rounded-xl bg-emerald-100/80 border border-emerald-300/80 flex items-center gap-1.5 text-emerald-800 text-xs font-bold">
+                                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                                <span className="truncate">{language === 'bn' ? 'ব্যাকগ্রাউন্ড সরানো হয়েছে' : 'Background Removed'}</span>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={handleRestoreOriginal}
+                                                className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold transition-all flex items-center gap-1 shrink-0 active:scale-95 shadow-2xs cursor-pointer"
+                                                title={language === 'bn' ? 'মূল ছবিতে ফিরে যান' : 'Restore original photo'}
+                                            >
+                                                <Undo2 className="w-3.5 h-3.5 text-purple-600" />
+                                                <span>{language === 'bn' ? 'রিস্টোর' : 'Restore'}</span>
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Background Style / Mode Selector */}
+                                <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/80">
+                                    <label className="text-xs font-bold text-gray-800 flex items-center justify-between">
+                                        <span className="flex items-center gap-1.5">
+                                            <Palette className="w-3.5 h-3.5 text-purple-600" />
+                                            <span>{language === 'bn' ? 'ব্যাকগ্রাউন্ডের স্টাইল' : 'Background Backdrop Style'}</span>
+                                        </span>
+                                        {!isBgRemoved && (
+                                            <span className="text-[10px] text-amber-600 font-semibold">
+                                                {language === 'bn' ? '(ব্যাকগ্রাউন্ড সরানোর পর কার্যকর)' : '(Active after BG removal)'}
+                                            </span>
+                                        )}
+                                    </label>
+
+                                    {/* 4 Mode Grid */}
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {[
+                                            { id: 'transparent', label: language === 'bn' ? 'স্বচ্ছ (স্বাভাবিক)' : 'Transparent', desc: language === 'bn' ? 'ফ্রেমের সাথে মিলবে' : 'Blends with frame' },
+                                            { id: 'color', label: language === 'bn' ? 'সলিড কালার' : 'Studio Color', desc: language === 'bn' ? 'পাসপোর্ট / স্টুডিও' : 'Passport & studio' },
+                                            { id: 'gradient', label: language === 'bn' ? 'গ্রেডিয়েন্ট' : 'Gradients', desc: language === 'bn' ? 'ভাইব্র্যান্ট পোস্টার' : 'Vibrant shade' },
+                                            { id: 'blur', label: language === 'bn' ? 'বোকেহ ব্লার' : 'Portrait Blur', desc: language === 'bn' ? 'ডিএসএলআর ব্লার' : 'DSLR portrait' },
+                                        ].map((m) => (
+                                            <button
+                                                key={m.id}
+                                                type="button"
+                                                onClick={() => setBgMode(m.id as any)}
+                                                className={`p-2.5 rounded-xl border text-left transition-all ${
+                                                    bgMode === m.id
+                                                        ? 'border-purple-600 bg-purple-50 text-purple-900 font-bold shadow-xs'
+                                                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                                                }`}
+                                            >
+                                                <div className="text-xs font-bold">{m.label}</div>
+                                                <div className="text-[10px] text-slate-500 font-normal leading-tight mt-0.5">{m.desc}</div>
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    {/* Sub-controls based on active Mode */}
+                                    {bgMode === 'color' && (
+                                        <div className="space-y-2 pt-2 border-t border-slate-200/60 animate-in fade-in duration-150">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-[11px] font-bold text-slate-700">
+                                                    {language === 'bn' ? 'স্টুডিও কালার নির্বাচন করুন:' : 'Choose Studio Color:'}
+                                                </span>
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="text-[10px] font-mono font-bold text-purple-700">{bgColor}</span>
+                                                    <input
+                                                        type="color"
+                                                        value={bgColor}
+                                                        onChange={(e) => setBgColor(e.target.value)}
+                                                        className="w-6 h-6 rounded-lg cursor-pointer border border-slate-200 p-0"
+                                                        title="Custom Color"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            {/* Studio Presets Swatches */}
+                                            <div className="grid grid-cols-4 gap-1.5">
+                                                {[
+                                                    { name: language === 'bn' ? 'সাদা' : 'White', hex: '#FFFFFF' },
+                                                    { name: language === 'bn' ? 'পাসপোর্ট নীল' : 'Passport Blue', hex: '#38BDF8' },
+                                                    { name: language === 'bn' ? 'রয়্যাল নেভি' : 'Royal Navy', hex: '#1E3A8A' },
+                                                    { name: language === 'bn' ? 'স্টুডিও গ্রে' : 'Studio Gray', hex: '#E2E8F0' },
+                                                    { name: language === 'bn' ? 'ডার্ক স্লেট' : 'Dark Slate', hex: '#0F172A' },
+                                                    { name: language === 'bn' ? 'লাল' : 'Crimson', hex: '#DC2626' },
+                                                    { name: language === 'bn' ? 'সবুজ' : 'Islamic Green', hex: '#059669' },
+                                                    { name: language === 'bn' ? 'গোল্ডেন' : 'Warm Gold', hex: '#D97706' },
+                                                ].map((c) => (
+                                                    <button
+                                                        key={c.hex}
+                                                        type="button"
+                                                        onClick={() => setBgColor(c.hex)}
+                                                        className={`py-1.5 px-1 rounded-xl text-[10px] font-bold border flex items-center justify-center gap-1 transition-all ${
+                                                            bgColor.toLowerCase() === c.hex.toLowerCase()
+                                                                ? 'border-purple-600 bg-purple-50 text-purple-900 shadow-2xs font-extrabold'
+                                                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                                        }`}
+                                                    >
+                                                        <span 
+                                                            className="w-2.5 h-2.5 rounded-full border border-black/10 shrink-0" 
+                                                            style={{ backgroundColor: c.hex }} 
+                                                        />
+                                                        <span className="truncate">{c.name}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {bgMode === 'gradient' && (
+                                        <div className="space-y-2 pt-2 border-t border-slate-200/60 animate-in fade-in duration-150">
+                                            <span className="text-[11px] font-bold text-slate-700 block">
+                                                {language === 'bn' ? 'ভাইব্র্যান্ট গ্রেডিয়েন্ট প্রিসেট:' : 'Vibrant Gradient Presets:'}
+                                            </span>
+                                            <div className="grid grid-cols-2 gap-2">
+                                                {[
+                                                    { name: 'Royal Navy', start: '#0F2027', end: '#2C5364' },
+                                                    { name: 'Sunset Aura', start: '#F59E0B', end: '#DC2626' },
+                                                    { name: 'Violet Studio', start: '#4C1D95', end: '#7C3AED' },
+                                                    { name: 'Emerald Glow', start: '#064E3B', end: '#10B981' },
+                                                    { name: 'National Red-Green', start: '#006A4E', end: '#DC2626' },
+                                                    { name: 'Ocean Cyan', start: '#0369A1', end: '#06B6D4' },
+                                                ].map((g) => (
+                                                    <button
+                                                        key={g.name}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setBgGradStart(g.start);
+                                                            setBgGradEnd(g.end);
+                                                        }}
+                                                        className={`p-2 rounded-xl border flex items-center gap-2 transition-all ${
+                                                            bgGradStart === g.start && bgGradEnd === g.end
+                                                                ? 'border-purple-600 ring-2 ring-purple-400 bg-purple-50 text-purple-950 font-bold'
+                                                                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                                                        }`}
+                                                    >
+                                                        <div 
+                                                            className="w-5 h-5 rounded-lg shrink-0 shadow-2xs border border-white/50" 
+                                                            style={{ background: `linear-gradient(135deg, ${g.start}, ${g.end})` }} 
+                                                        />
+                                                        <span className="text-xs truncate font-semibold">{g.name}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {bgMode === 'blur' && (
+                                        <div className="p-3 rounded-xl bg-purple-50/60 border border-purple-100 text-purple-900 space-y-1 animate-in fade-in duration-150">
+                                            <p className="text-xs font-bold flex items-center gap-1.5">
+                                                <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                                                <span>{language === 'bn' ? 'ডিএসএলআর বোকেহ ব্লার সক্রিয়' : 'DSLR Bokeh Blur Active'}</span>
+                                            </p>
+                                            <p className="text-[11px] text-purple-700 leading-relaxed">
+                                                {language === 'bn'
+                                                    ? 'আপনার মূল ব্যাকগ্রাউন্ডটি সাবজেক্টের পেছনে সফট ব্লার হয়ে যাবে, যাতে পোর্ট্রেট লুক ফুটে ওঠে।'
+                                                    : 'The original background blurs smoothly behind the cutout for a DSLR portrait aesthetic.'}
+                                            </p>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     {/* CENTER: Main Canvas Workspace (On mobile: order-1, so it displays FIRST at the top!) */}
@@ -2081,6 +2464,36 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                             >
                                                 <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
                                                 <span>{language === 'bn' ? '🎯 অটো ফিট' : 'Auto Fit'}</span>
+                                            </button>
+
+                                            {/* AI Background Removal / Studio Button */}
+                                            <button
+                                                type="button"
+                                                onClick={isBgRemoved ? () => setActiveTab('bg') : handleRemoveBackground}
+                                                disabled={isRemovingBg}
+                                                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all active:scale-95 shadow-2xs shrink-0 whitespace-nowrap cursor-pointer ${
+                                                    isBgRemoved
+                                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                                                        : 'bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 text-white hover:opacity-95 shadow-purple-600/20'
+                                                }`}
+                                                title={isBgRemoved ? (language === 'bn' ? 'ব্যাকগ্রাউন্ড এডিটর' : 'Background Studio') : (language === 'bn' ? 'এআই দিয়ে ব্যাকগ্রাউন্ড সরান' : 'Remove BG with AI')}
+                                            >
+                                                {isRemovingBg ? (
+                                                    <>
+                                                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                                                        <span>{bgRemovalProgress}% {language === 'bn' ? 'মুছে যাচ্ছে...' : 'Removing...'}</span>
+                                                    </>
+                                                ) : isBgRemoved ? (
+                                                    <>
+                                                        <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                                        <span>{language === 'bn' ? '✨ ব্যাকগ্রাউন্ড স্টুডিও' : '✨ BG Studio'}</span>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Sparkles className="w-3.5 h-3.5 text-amber-300 fill-amber-300 shrink-0" />
+                                                        <span>{language === 'bn' ? '✨ ব্যাকগ্রাউন্ড সরান' : '✨ Remove BG'}</span>
+                                                    </>
+                                                )}
                                             </button>
 
                                             {/* Quick Zoom */}

@@ -109,11 +109,14 @@ export default function Home({
             <Head title="Visual Campaign Platform" />
 
             {/* HERO SECTION / DYNAMIC EVENT CAROUSEL */}
-            {platform_settings?.hero_slider_enabled !== false && heroSlides && heroSlides.length > 0 ? (
+            {platform_settings?.hero_slider_enabled !== false && 
+             platform_settings?.hero_slider_enabled !== '0' && 
+             platform_settings?.hero_slider_enabled !== 'false' && 
+             heroSlides && heroSlides.length > 0 ? (
                 <HeroEventSlider
                     slides={heroSlides}
-                    autoplay={platform_settings?.hero_slider_autoplay !== false}
-                    interval={platform_settings?.hero_slider_interval || 5}
+                    autoplay={platform_settings?.hero_slider_autoplay !== false && platform_settings?.hero_slider_autoplay !== '0' && platform_settings?.hero_slider_autoplay !== 'false'}
+                    interval={Number(platform_settings?.hero_slider_interval) || 5}
                     fallbackSettings={platform_settings}
                 />
             ) : (

@@ -43,7 +43,9 @@ export default function HeroEventSlider({
     const { language, t } = useLanguage();
     const [current, setCurrent] = useState(0);
     const [isPaused, setIsPaused] = useState(false);
-    const [touchStartX, setTouchStartX] = useState<number | null>(null);
+    const [touchStart, setTouchStart] = useState<{ x: number; y: number } | null>(null);
+    const [secImgFailed, setSecImgFailed] = useState<Record<number, boolean>>({});
+    const [mainImgFailed, setMainImgFailed] = useState<Record<number, boolean>>({});
 
     const validSlides = slides.filter(s => s.is_active !== false);
     const total = validSlides.length;
@@ -59,38 +61,72 @@ export default function HeroEventSlider({
         setCurrent(prev => (prev - 1 + total) % total);
     }, [total]);
 
-    // Autoplay timer
+    // Autoplay timer with pause guard
     useEffect(() => {
         if (!autoplay || isPaused || total <= 1) return;
 
+        const delay = Math.max(3000, (interval || 5) * 1000);
         const timer = setInterval(() => {
             nextSlide();
-        }, Math.max(3000, interval * 1000));
+        }, delay);
 
         return () => clearInterval(timer);
-    }, [autoplay, isPaused, interval, total, nextSlide]);
+    }, [autoplay, isPaused, interval, total, nextSlide, current]);
 
-    // Touch swipe handlers for mobile
+    // Keyboard navigation (left/right arrows)
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (total <= 1) return;
+            if (e.key === 'ArrowLeft') {
+                prevSlide();
+            } else if (e.key === 'ArrowRight') {
+                nextSlide();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [total, prevSlide, nextSlide]);
+
+    // Safe touch swipe handlers that don't conflict with vertical scrolling
     const handleTouchStart = (e: React.TouchEvent) => {
-        setTouchStartX(e.touches[0].clientX);
+        setTouchStart({
+            x: e.touches[0].clientX,
+            y: e.touches[0].clientY,
+        });
+        setIsPaused(false);
     };
 
     const handleTouchEnd = (e: React.TouchEvent) => {
-        if (touchStartX === null) return;
+        if (!touchStart) return;
         const touchEndX = e.changedTouches[0].clientX;
-        const diff = touchStartX - touchEndX;
+        const touchEndY = e.changedTouches[0].clientY;
+        const diffX = touchStart.x - touchEndX;
+        const diffY = touchStart.y - touchEndY;
 
-        if (Math.abs(diff) > 45) {
-            if (diff > 0) {
+        // Only trigger slide transition if horizontal movement exceeds vertical scroll
+        if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 40) {
+            if (diffX > 0) {
                 nextSlide();
             } else {
                 prevSlide();
             }
         }
-        setTouchStartX(null);
+        setTouchStart(null);
+        setIsPaused(false);
     };
 
-    // If no active slides exist, render graceful fallback
+    // Safe desktop hover (ignores touch events)
+    const handleMouseEnter = () => {
+        if (typeof window !== 'undefined' && window.matchMedia('(hover: hover)').matches) {
+            setIsPaused(true);
+        }
+    };
+
+    const handleMouseLeave = () => {
+        setIsPaused(false);
+    };
+
+    // If no active slides exist, render graceful static hero
     if (total === 0) {
         return (
             <section className="relative overflow-hidden pt-8 pb-16 lg:pt-16 lg:pb-24 bg-gradient-to-b from-brand-50/60 via-white to-[#F8F9FC]">
@@ -120,7 +156,7 @@ export default function HeroEventSlider({
         );
     }
 
-    const activeSlide = validSlides[current];
+    const activeSlide = validSlides[current] || validSlides[0];
 
     // Theme gradient mapping
     const getThemeGlow = (theme?: string) => {
@@ -191,13 +227,19 @@ export default function HeroEventSlider({
     const ctaLink = activeSlide.cta_link || '/explore';
     const secondaryCtaLink = activeSlide.secondary_cta_link || '/campaigns/create';
 
+    const mainImageUrl = mainImgFailed[activeSlide.id] 
+        ? '/storage/frames/bangladesh-independence.png' 
+        : (activeSlide.image_url || '/storage/frames/bangladesh-independence.png');
+
+    const hasSecondaryImage = Boolean(activeSlide.secondary_image_url && !secImgFailed[activeSlide.id]);
+
     return (
         <section 
-            onMouseEnter={() => setIsPaused(true)}
-            onMouseLeave={() => setIsPaused(false)}
+            onMouseEnter={handleMouseEnter}
+            onMouseLeave={handleMouseLeave}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
-            className="relative overflow-hidden pt-6 pb-12 sm:pt-10 sm:pb-16 lg:pt-14 lg:pb-20 bg-gradient-to-b from-brand-50/40 via-white to-[#F8F9FC] transition-colors duration-700"
+            className="relative overflow-hidden pt-6 pb-10 sm:pt-10 sm:pb-14 lg:pt-12 lg:pb-16 bg-gradient-to-b from-brand-50/40 via-white to-[#F8F9FC] transition-colors duration-700 select-none"
         >
             {/* Dynamic decorative backdrop glow */}
             <div 
@@ -205,13 +247,15 @@ export default function HeroEventSlider({
             />
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
-                {/* Carousel Card & Slide Content */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center min-h-[420px] sm:min-h-[460px]">
-                    
+                {/* Carousel Card & Slide Content with Smooth Transition Key */}
+                <div 
+                    key={`hero-slide-${activeSlide.id}-${current}`}
+                    className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center min-h-[420px] sm:min-h-[460px] animate-in fade-in zoom-in-[0.98] duration-500"
+                >
                     {/* Left Column: Text, Badges, and Action Buttons */}
-                    <div className="lg:col-span-7 space-y-5 sm:space-y-6 text-center lg:text-left transition-all duration-500 animate-in fade-in">
+                    <div className="lg:col-span-7 space-y-5 sm:space-y-6 text-center lg:text-left">
                         {/* Event Badge */}
-                        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-black border shadow-2xs transition-all animate-pulse duration-1000">
+                        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-black border shadow-2xs transition-all">
                             <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full ${getThemePill(activeSlide.theme_gradient)}`}>
                                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                                 <span>{badgeText}</span>
@@ -258,10 +302,10 @@ export default function HeroEventSlider({
                                     }}
                                 >
                                     <img
-                                        src={activeSlide.image_url}
+                                        src={mainImageUrl}
                                         alt={titleText}
                                         className="w-full h-full object-contain filter drop-shadow-md group-hover:scale-105 transition-transform duration-300"
-                                        onError={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
+                                        onError={() => setMainImgFailed(prev => ({ ...prev, [activeSlide.id]: true }))}
                                     />
                                 </div>
                             </Link>
@@ -290,11 +334,13 @@ export default function HeroEventSlider({
 
                     {/* Right Column: 3D Floating Frames Showcase */}
                     <div className="hidden sm:flex lg:col-span-5 relative items-center justify-center overflow-hidden py-4 max-w-full">
-                        <div className="relative w-full max-w-[420px] aspect-square">
+                        <div className="relative w-full max-w-[420px] aspect-square flex items-center justify-center">
                             {/* Main Frame Showcase (Clickable) */}
                             <Link
                                 href={ctaLink}
-                                className="absolute top-0 right-4 w-56 sm:w-64 aspect-square rounded-3xl bg-white p-3.5 shadow-2xl border border-slate-100 rotate-6 hover:rotate-0 hover:scale-105 transition-all duration-300 z-20 block group cursor-pointer"
+                                className={`w-56 sm:w-64 aspect-square rounded-3xl bg-white p-3.5 shadow-2xl border border-slate-100 transition-all duration-300 z-20 block group cursor-pointer ${
+                                    hasSecondaryImage ? 'absolute top-0 right-4 rotate-6 hover:rotate-0 hover:scale-105' : 'relative hover:scale-105'
+                                }`}
                             >
                                 <div
                                     className="w-full h-full rounded-2xl overflow-hidden relative flex items-center justify-center"
@@ -305,10 +351,10 @@ export default function HeroEventSlider({
                                     }}
                                 >
                                     <img
-                                        src={activeSlide.image_url}
+                                        src={mainImageUrl}
                                         alt={titleText}
                                         className="w-full h-full object-contain filter drop-shadow-md group-hover:scale-105 transition-transform duration-300"
-                                        onError={(e) => { (e.currentTarget as any).src = '/apple-touch-icon.png'; }}
+                                        onError={() => setMainImgFailed(prev => ({ ...prev, [activeSlide.id]: true }))}
                                     />
                                 </div>
                                 <div className="absolute -bottom-3 -left-3 bg-white px-3.5 py-1.5 rounded-full shadow-lg border border-slate-100 text-[11px] font-black text-emerald-600 flex items-center gap-1.5">
@@ -317,8 +363,8 @@ export default function HeroEventSlider({
                                 </div>
                             </Link>
 
-                            {/* Secondary Frame Showcase (Offset collage effect) */}
-                            {activeSlide.secondary_image_url && (
+                            {/* Secondary Frame Showcase (Offset collage effect) - Only shown if image is valid */}
+                            {hasSecondaryImage && (
                                 <Link
                                     href={ctaLink}
                                     className="absolute bottom-2 left-4 w-52 sm:w-60 aspect-square rounded-3xl bg-white p-3 shadow-xl border border-slate-100 -rotate-6 hover:rotate-0 hover:scale-105 transition-all duration-300 z-10 block group"
@@ -335,7 +381,7 @@ export default function HeroEventSlider({
                                             src={activeSlide.secondary_image_url}
                                             alt={titleText}
                                             className="w-full h-full object-contain filter drop-shadow-md group-hover:scale-105 transition-transform duration-300"
-                                            onError={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
+                                            onError={() => setSecImgFailed(prev => ({ ...prev, [activeSlide.id]: true }))}
                                         />
                                     </div>
                                     <div className="absolute -top-3 -right-3 bg-white px-3 py-1.5 rounded-full shadow-md border border-slate-100 text-[11px] font-bold text-violet-600 flex items-center gap-1">

@@ -117,6 +117,20 @@ class AppServiceProvider extends ServiceProvider
             // Auto-heal missing hero_slides table
             try {
                 \App\Models\HeroSlide::ensureTableExists();
+                if (Schema::hasTable('hero_slides')) {
+                    \Illuminate\Support\Facades\DB::table('hero_slides')
+                        ->where('secondary_image_url', 'like', '%victory-day%')
+                        ->update(['secondary_image_url' => '/storage/frames/tech-summit-2026.png']);
+                    \Illuminate\Support\Facades\DB::table('hero_slides')
+                        ->where('image_url', 'like', '%victory-day%')
+                        ->update(['image_url' => '/storage/frames/bangladesh-independence.png']);
+                    \Illuminate\Support\Facades\DB::table('hero_slides')
+                        ->where('secondary_image_url', 'like', '%birthday-celebration%')
+                        ->update(['secondary_image_url' => '/storage/frames/bangladesh-independence.png']);
+                    \Illuminate\Support\Facades\DB::table('hero_slides')
+                        ->where('image_url', 'like', '%birthday-celebration%')
+                        ->update(['image_url' => '/storage/frames/graduation-2026.png']);
+                }
             } catch (\Throwable $e) {}
 
             // Auto-heal missing Twibbonize columns on campaigns table

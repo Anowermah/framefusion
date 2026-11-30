@@ -94,6 +94,7 @@ export default function AdminSettings({
         ai_suggestions: settings.ai_suggestions || "বিজয় দিবসের ফ্রেম\nজন্মদিনের শুভেচ্ছা ফ্রেম\nমাহফিল নোটিশ পোস্টার\nসাধারণ ফ্রেম",
         gemini_api_key: settings.gemini_api_key || '',
         ai_auto_center_enabled: settings.ai_auto_center_enabled !== false,
+        enable_ai_bg_removal: settings.enable_ai_bg_removal !== false,
     });
 
     const [activeTab, setActiveTab] = useState<'branding' | 'hero' | 'contact' | 'features' | 'ai' | 'seo' | 'pages'>('branding');
@@ -1344,6 +1345,26 @@ export default function AdminSettings({
                                                     type="checkbox"
                                                     checked={formData.ai_auto_center_enabled}
                                                     onChange={e => handleChange('ai_auto_center_enabled', e.target.checked)}
+                                                    className="sr-only peer"
+                                                />
+                                                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
+                                            </label>
+                                        </div>
+
+                                        {/* AI Background Removal Master Switch */}
+                                        <div className="pt-3 border-t border-gray-200/60 flex items-center justify-between">
+                                            <div>
+                                                <span className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
+                                                    <span>AI Background Removal & Studio</span>
+                                                    <span className="text-[10px] bg-purple-100 text-purple-700 font-extrabold px-1.5 py-0.5 rounded">WASM AI</span>
+                                                </span>
+                                                <p className="text-[11px] text-gray-500 mt-0.5">ফটো এডিটরে ১-ক্লিক এআই ব্যাকগ্রাউন্ড রিমুভার এবং ব্যাকড্রপ স্টুডিও (কালার, গ্রেডিয়েন্ট, বোকেহ ব্লার) চালু বা বন্ধ রাখুন। বন্ধ থাকলে এডিটর থেকে বাটন ও ট্যাব পুরোপুরি গোপন থাকবে।</p>
+                                            </div>
+                                            <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-3">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={formData.enable_ai_bg_removal}
+                                                    onChange={e => handleChange('enable_ai_bg_removal', e.target.checked)}
                                                     className="sr-only peer"
                                                 />
                                                 <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>

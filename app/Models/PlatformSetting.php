@@ -93,18 +93,19 @@ class PlatformSetting extends Model
             'ai_suggestions' => "বিজয় দিবসের ফ্রেম\nজন্মদিনের শুভেচ্ছা ফ্রেম\nমাহফিল নোটিশ পোস্টার\nসাধারণ ফ্রেম",
             'gemini_api_key' => '',
             'ai_auto_center_enabled' => true,
+            'enable_ai_bg_removal' => true,
         ];
     }
 
     public static function get(string $key, $default = null)
     {
         try {
-            if (!Schema::hasTable('platform_settings')) {
+            if (! Schema::hasTable('platform_settings')) {
                 return $default ?? (static::defaults()[$key] ?? null);
             }
 
             $setting = static::where('key', $key)->first();
-            if (!$setting) {
+            if (! $setting) {
                 return $default ?? (static::defaults()[$key] ?? null);
             }
 
@@ -122,7 +123,7 @@ class PlatformSetting extends Model
     public static function set(string $key, $value, ?string $type = null)
     {
         try {
-            if (!Schema::hasTable('platform_settings')) {
+            if (! Schema::hasTable('platform_settings')) {
                 return null;
             }
 
@@ -150,7 +151,7 @@ class PlatformSetting extends Model
         $defaults = static::defaults();
 
         try {
-            if (!Schema::hasTable('platform_settings')) {
+            if (! Schema::hasTable('platform_settings')) {
                 return $defaults;
             }
 

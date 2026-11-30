@@ -87,6 +87,9 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const watermarkText = platform_settings?.watermark_text || 'FrameFusion';
     const watermarkPosition = platform_settings?.watermark_position || 'bottom_right';
 
+    // AI Background Removal Feature Switch (Super Admin Controlled)
+    const enableAiBgRemoval = platform_settings?.enable_ai_bg_removal !== false;
+
     // Caption for instant share
     const [captionCopied, setCaptionCopied] = useState(false);
     const pageUrl = typeof window !== 'undefined' ? `${window.location.origin}/campaigns/${campaign.slug}` : '';
@@ -168,6 +171,13 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const [activeTab, setActiveTab] = useState<'transform' | 'text' | 'event' | 'filters' | 'export' | 'bg'>(
         isEventNotice ? 'event' : ((campaign.campaign_type === 'custom_text' || campaign.campaign_type === 'greeting_card') ? 'text' : 'transform')
     );
+
+    // Revert tab if Super-Admin disables AI background removal
+    useEffect(() => {
+        if (!enableAiBgRemoval && activeTab === 'bg') {
+            setActiveTab(isEventNotice ? 'event' : 'transform');
+        }
+    }, [enableAiBgRemoval, activeTab, isEventNotice]);
 
     // Event & Notice Poster Customization States
     const [eventDate, setEventDate] = useState('২১ নভেম্বর ২০২৬, শুক্রবার');
@@ -1242,19 +1252,21 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                         <Calendar className="w-3.5 h-3.5 shrink-0" />
                                         <span className="whitespace-nowrap">{language === 'bn' ? 'পোস্টার তথ্য' : 'Poster Info'}</span>
                                     </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setActiveTab('bg')}
-                                        className={`flex-1 min-w-[70px] py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 relative ${
-                                            activeTab === 'bg' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
-                                        }`}
-                                    >
-                                        <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                                        <span className="whitespace-nowrap">{language === 'bn' ? 'ব্যাকগ্রাউন্ড' : 'Background'}</span>
-                                        {isBgRemoved && (
-                                            <span className="w-2 h-2 rounded-full bg-emerald-500 absolute top-1.5 right-1.5" />
-                                        )}
-                                    </button>
+                                    {enableAiBgRemoval && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setActiveTab('bg')}
+                                            className={`flex-1 min-w-[70px] py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 relative ${
+                                                activeTab === 'bg' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
+                                            }`}
+                                        >
+                                            <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                                            <span className="whitespace-nowrap">{language === 'bn' ? 'ব্যাকগ্রাউন্ড' : 'Background'}</span>
+                                            {isBgRemoved && (
+                                                <span className="w-2 h-2 rounded-full bg-emerald-500 absolute top-1.5 right-1.5" />
+                                            )}
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={() => setActiveTab('transform')}
@@ -1288,19 +1300,21 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                 </>
                             ) : (
                                 <>
-                                    <button
-                                        type="button"
-                                        onClick={() => setActiveTab('bg')}
-                                        className={`flex-1 min-w-[65px] py-2 rounded-lg transition-all flex items-center justify-center gap-1 relative ${
-                                            activeTab === 'bg' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
-                                        }`}
-                                    >
-                                        <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                                        <span>{language === 'bn' ? 'ব্যাকগ্রাউন্ড' : 'Background'}</span>
-                                        {isBgRemoved && (
-                                            <span className="w-2 h-2 rounded-full bg-emerald-500 absolute top-1.5 right-1.5" />
-                                        )}
-                                    </button>
+                                    {enableAiBgRemoval && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setActiveTab('bg')}
+                                            className={`flex-1 min-w-[65px] py-2 rounded-lg transition-all flex items-center justify-center gap-1 relative ${
+                                                activeTab === 'bg' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
+                                            }`}
+                                        >
+                                            <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                                            <span>{language === 'bn' ? 'ব্যাকগ্রাউন্ড' : 'Background'}</span>
+                                            {isBgRemoved && (
+                                                <span className="w-2 h-2 rounded-full bg-emerald-500 absolute top-1.5 right-1.5" />
+                                            )}
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={() => setActiveTab('transform')}
@@ -2135,7 +2149,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                         )}
 
                         {/* TAB: AI Background Removal & Studio Replacement */}
-                        {activeTab === 'bg' && (
+                        {enableAiBgRemoval && activeTab === 'bg' && (
                             <div className="space-y-4 animate-in fade-in duration-200">
                                 {/* AI Removal Action Card */}
                                 <div className="p-4 rounded-2xl bg-gradient-to-br from-purple-50 via-indigo-50/60 to-purple-50 border border-purple-200/80 shadow-2xs space-y-3">
@@ -2466,35 +2480,37 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                                 <span>{language === 'bn' ? '🎯 অটো ফিট' : 'Auto Fit'}</span>
                                             </button>
 
-                                            {/* AI Background Removal / Studio Button */}
-                                            <button
-                                                type="button"
-                                                onClick={isBgRemoved ? () => setActiveTab('bg') : handleRemoveBackground}
-                                                disabled={isRemovingBg}
-                                                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all active:scale-95 shadow-2xs shrink-0 whitespace-nowrap cursor-pointer ${
-                                                    isBgRemoved
-                                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                                                        : 'bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 text-white hover:opacity-95 shadow-purple-600/20'
-                                                }`}
-                                                title={isBgRemoved ? (language === 'bn' ? 'ব্যাকগ্রাউন্ড এডিটর' : 'Background Studio') : (language === 'bn' ? 'এআই দিয়ে ব্যাকগ্রাউন্ড সরান' : 'Remove BG with AI')}
-                                            >
-                                                {isRemovingBg ? (
-                                                    <>
-                                                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                                                        <span>{bgRemovalProgress}% {language === 'bn' ? 'মুছে যাচ্ছে...' : 'Removing...'}</span>
-                                                    </>
-                                                ) : isBgRemoved ? (
-                                                    <>
-                                                        <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                                        <span>{language === 'bn' ? '✨ ব্যাকগ্রাউন্ড স্টুডিও' : '✨ BG Studio'}</span>
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <Sparkles className="w-3.5 h-3.5 text-amber-300 fill-amber-300 shrink-0" />
-                                                        <span>{language === 'bn' ? '✨ ব্যাকগ্রাউন্ড সরান' : '✨ Remove BG'}</span>
-                                                    </>
-                                                )}
-                                            </button>
+                                            {/* AI Background Removal / Studio Button (Controlled by Super-Admin) */}
+                                            {enableAiBgRemoval && (
+                                                <button
+                                                    type="button"
+                                                    onClick={isBgRemoved ? () => setActiveTab('bg') : handleRemoveBackground}
+                                                    disabled={isRemovingBg}
+                                                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all active:scale-95 shadow-2xs shrink-0 whitespace-nowrap cursor-pointer ${
+                                                        isBgRemoved
+                                                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                                                            : 'bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 text-white hover:opacity-95 shadow-purple-600/20'
+                                                    }`}
+                                                    title={isBgRemoved ? (language === 'bn' ? 'ব্যাকগ্রাউন্ড এডিটর' : 'Background Studio') : (language === 'bn' ? 'এআই দিয়ে ব্যাকগ্রাউন্ড সরান' : 'Remove BG with AI')}
+                                                >
+                                                    {isRemovingBg ? (
+                                                        <>
+                                                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                                                            <span>{bgRemovalProgress}% {language === 'bn' ? 'মুছে যাচ্ছে...' : 'Removing...'}</span>
+                                                        </>
+                                                    ) : isBgRemoved ? (
+                                                        <>
+                                                            <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                                            <span>{language === 'bn' ? '✨ ব্যাকগ্রাউন্ড স্টুডিও' : '✨ BG Studio'}</span>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <Sparkles className="w-3.5 h-3.5 text-amber-300 fill-amber-300 shrink-0" />
+                                                            <span>{language === 'bn' ? '✨ ব্যাকগ্রাউন্ড সরান' : '✨ Remove BG'}</span>
+                                                        </>
+                                                    )}
+                                                </button>
+                                            )}
 
                                             {/* Quick Zoom */}
                                             <div className="flex items-center gap-1 bg-white px-2 py-1 rounded-xl border border-slate-200/80 shadow-2xs shrink-0">

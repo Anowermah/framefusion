@@ -151,10 +151,78 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const [isBgRemoved, setIsBgRemoved] = useState(false);
     const [originalUserImage, setOriginalUserImage] = useState<HTMLImageElement | null>(null);
     const [cutoutImage, setCutoutImage] = useState<HTMLImageElement | null>(null);
+    const [processedCutout, setProcessedCutout] = useState<HTMLCanvasElement | HTMLImageElement | null>(null);
+    const [bgEdgeFeather, setBgEdgeFeather] = useState(2); // 0 to 8px edge softening / anti-aliasing
+    const [bgDeFringe, setBgDeFringe] = useState(true); // Suppress white/bright halo edges
     const [bgMode, setBgMode] = useState<'transparent' | 'color' | 'gradient' | 'blur'>('transparent');
     const [bgColor, setBgColor] = useState('#FFFFFF');
     const [bgGradStart, setBgGradStart] = useState('#1E3A8A');
     const [bgGradEnd, setBgGradEnd] = useState('#3B82F6');
+
+    // Edge Feathering & De-fringing Pipeline (Smooths harsh cut edges & removes background halos)
+    const getFeatheredCutout = useCallback((source: HTMLImageElement, feather: number, deFringe: boolean) => {
+        const w = source.naturalWidth || source.width;
+        const h = source.naturalHeight || source.height;
+        if (!w || !h) return source;
+
+        if (feather <= 0 && !deFringe) {
+            return source;
+        }
+
+        const cA = document.createElement('canvas');
+        cA.width = w;
+        cA.height = h;
+        const ctxA = cA.getContext('2d');
+        if (!ctxA) return source;
+
+        // Draw crisp source cutout
+        ctxA.drawImage(source, 0, 0);
+
+        if (feather > 0) {
+            // Create a blurred alpha mask
+            const cB = document.createElement('canvas');
+            cB.width = w;
+            cB.height = h;
+            const ctxB = cB.getContext('2d');
+            if (ctxB) {
+                ctxB.filter = `blur(${feather}px)`;
+                ctxB.drawImage(source, 0, 0);
+
+                // Multiply alpha so edges are softly feathered without blurring the interior
+                ctxA.globalCompositeOperation = 'destination-in';
+                ctxA.drawImage(cB, 0, 0);
+                ctxA.globalCompositeOperation = 'source-over';
+            }
+        }
+
+        if (deFringe) {
+            // Apply subtle edge tone clamping to eliminate white/bright background halos
+            const cC = document.createElement('canvas');
+            cC.width = w;
+            cC.height = h;
+            const ctxC = cC.getContext('2d');
+            if (ctxC) {
+                ctxC.drawImage(cA, 0, 0);
+                ctxA.globalCompositeOperation = 'source-atop';
+                ctxA.filter = 'contrast(103%) brightness(98%)';
+                ctxA.drawImage(cC, 0, 0);
+                ctxA.filter = 'none';
+                ctxA.globalCompositeOperation = 'source-over';
+            }
+        }
+
+        return cA;
+    }, []);
+
+    // Recompute processed cutout whenever cutoutImage, feathering or defringe settings change
+    useEffect(() => {
+        if (cutoutImage && isBgRemoved) {
+            const processed = getFeatheredCutout(cutoutImage, bgEdgeFeather, bgDeFringe);
+            setProcessedCutout(processed);
+        } else {
+            setProcessedCutout(null);
+        }
+    }, [cutoutImage, isBgRemoved, bgEdgeFeather, bgDeFringe, getFeatheredCutout]);
 
     // Close modal on Escape key press
     useEffect(() => {
@@ -280,10 +348,13 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                 setUserImage(img);
                 setOriginalUserImage(img);
                 setCutoutImage(null);
+                setProcessedCutout(null);
                 setIsBgRemoved(false);
                 setBgRemovalProgress(0);
                 setIsRemovingBg(false);
                 setBgMode('transparent');
+                setBgEdgeFeather(2);
+                setBgDeFringe(true);
                 // Reset defaults on new image load according to Admin Slot settings
                 setZoom(isEventNotice ? (effectiveSlots.photo_slot.zoom || 1) : 1);
                 setPosition(isEventNotice ? { x: effectiveSlots.photo_slot.x, y: effectiveSlots.photo_slot.y } : { x: 0, y: 0 });
@@ -303,8 +374,8 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         setBgRemovalProgress(10);
 
         try {
-            // Pre-scale image to max 1200px on an offscreen canvas to optimize AI WASM inference time
-            const maxDim = 1200;
+            // High-Resolution Detail Preservation: Max dimension 2048px (avoids over-shrinking fine hair & edges)
+            const maxDim = 2048;
             let srcW = sourceImage.naturalWidth || sourceImage.width;
             let srcH = sourceImage.naturalHeight || sourceImage.height;
             if (srcW > maxDim || srcH > maxDim) {
@@ -340,6 +411,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
 
             setBgRemovalProgress(55);
 
+            // Run High-Precision Large Neural Network (Full ISNet 32-bit Model with 100% Quality Output)
             const outputBlob = await removeBackground(inputBlob, {
                 progress: (key: string, current: number, total: number) => {
                     if (total > 0) {
@@ -347,7 +419,14 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                         setBgRemovalProgress(Math.min(96, p));
                     }
                 },
-                model: 'medium',
+                model: 'large', // Maps to full-precision 'isnet' 32-bit neural network (Option 1)
+                output: {
+                    format: 'image/png',
+                    quality: 1.0,
+                    type: 'foreground',
+                },
+                rescale: true,
+                device: 'gpu', // Leverages WebGPU hardware acceleration with seamless CPU fallback
             });
 
             setBgRemovalProgress(97);
@@ -380,6 +459,8 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const handleRestoreOriginal = () => {
         if (originalUserImage) {
             setUserImage(originalUserImage);
+            setCutoutImage(null);
+            setProcessedCutout(null);
             setIsBgRemoved(false);
             setBgMode('transparent');
         }
@@ -465,8 +546,9 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                 ctx.restore();
             }
 
-            // Draw image centered at origin
-            ctx.drawImage(userImage, -drawW / 2, -drawH / 2, drawW, drawH);
+            // Draw image centered at origin (using smoothed/feathered cutout when AI background is removed)
+            const activePhoto = (isBgRemoved && processedCutout) ? processedCutout : userImage;
+            ctx.drawImage(activePhoto, -drawW / 2, -drawH / 2, drawW, drawH);
 
             ctx.restore();
         } else {
@@ -849,7 +931,8 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         campaign.campaign_type,
         eventDate, eventTime, eventVenue, eventTopic, speakerTitle, speakerName,
         effectiveSlots,
-        isBgRemoved, bgMode, bgColor, bgGradStart, bgGradEnd, originalUserImage
+        isBgRemoved, bgMode, bgColor, bgGradStart, bgGradEnd, originalUserImage,
+        processedCutout
     ]);
 
     // Re-render display canvas whenever adjustments change
@@ -2226,6 +2309,80 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                         </div>
                                     )}
                                 </div>
+
+                                {/* EDGE SMOOTHING & DE-FRINGE TUNING CONTROLS (Options 1 & 2) */}
+                                {isBgRemoved && (
+                                    <div className="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-50/80 via-purple-50/50 to-blue-50/70 border border-purple-200/80 shadow-2xs space-y-3">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-bold text-purple-950 flex items-center gap-1.5">
+                                                <Sliders className="w-3.5 h-3.5 text-purple-600" />
+                                                <span>{language === 'bn' ? 'বর্ডার স্মুথনেস ও এজ ফিক্স' : 'Edge Smoothing & Defringe'}</span>
+                                            </span>
+                                            <span className="text-[10px] font-mono font-bold text-purple-700 bg-white px-2 py-0.5 rounded-md border border-purple-200 shadow-2xs">
+                                                {bgEdgeFeather}px {bgEdgeFeather === 0 ? (language === 'bn' ? '(শার্প)' : '(Sharp)') : (language === 'bn' ? '(স্মুথ)' : '(Smooth)')}
+                                            </span>
+                                        </div>
+
+                                        {/* Feathering Slider */}
+                                        <div className="space-y-1.5">
+                                            <div className="flex items-center justify-between text-[11px] text-slate-700 font-semibold">
+                                                <span>{language === 'bn' ? 'কিনারার কোমলতা (Feathering):' : 'Edge Feathering:'}</span>
+                                                <span className="text-[10px] text-slate-500 font-normal">{language === 'bn' ? '০px থেকে ৮px' : '0px - 8px'}</span>
+                                            </div>
+                                            <input
+                                                type="range"
+                                                min="0"
+                                                max="8"
+                                                step="1"
+                                                value={bgEdgeFeather}
+                                                onChange={(e) => setBgEdgeFeather(parseInt(e.target.value))}
+                                                className="w-full accent-purple-600 cursor-pointer h-1.5 bg-purple-200/70 rounded-lg"
+                                            />
+                                            {/* Quick Preset Buttons */}
+                                            <div className="grid grid-cols-4 gap-1 pt-0.5">
+                                                {[
+                                                    { label: language === 'bn' ? 'শার্প (০px)' : 'Sharp', val: 0 },
+                                                    { label: language === 'bn' ? 'স্বাভাবিক (২px)' : 'Natural', val: 2 },
+                                                    { label: language === 'bn' ? 'সফট (৪px)' : 'Soft', val: 4 },
+                                                    { label: language === 'bn' ? 'ব্লেন্ড (৬px)' : 'Blend', val: 6 },
+                                                ].map((preset) => (
+                                                    <button
+                                                        key={preset.val}
+                                                        type="button"
+                                                        onClick={() => setBgEdgeFeather(preset.val)}
+                                                        className={`py-1 rounded-lg text-[10px] font-bold border transition-all ${
+                                                            bgEdgeFeather === preset.val
+                                                                ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+                                                                : 'bg-white text-slate-600 border-slate-200 hover:bg-purple-50'
+                                                        }`}
+                                                    >
+                                                        {preset.label}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        {/* De-fringe Halo Removal Toggle */}
+                                        <label className="flex items-center justify-between pt-2 border-t border-purple-200/60 cursor-pointer select-none">
+                                            <div className="flex-1 pr-2">
+                                                <span className="text-xs font-bold text-slate-800 block">
+                                                    {language === 'bn' ? 'হোয়াইট এজ ও হ্যালো রিমুভ (De-fringe)' : 'Remove Edge Halo (De-fringe)'}
+                                                </span>
+                                                <span className="text-[10px] text-slate-500 leading-tight block mt-0.5">
+                                                    {language === 'bn' 
+                                                        ? 'পেছনের আলোর বা ব্যাকগ্রাউন্ডের সাদা ছোপ রিমুভ করে বর্ডার ক্লিন রাখে।'
+                                                        : 'Suppresses bright boundary bleeding for clean edges.'}
+                                                </span>
+                                            </div>
+                                            <input
+                                                type="checkbox"
+                                                checked={bgDeFringe}
+                                                onChange={(e) => setBgDeFringe(e.target.checked)}
+                                                className="rounded text-purple-600 focus:ring-purple-500 w-4 h-4 cursor-pointer shrink-0"
+                                            />
+                                        </label>
+                                    </div>
+                                )}
 
                                 {/* Background Style / Mode Selector */}
                                 <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/80">

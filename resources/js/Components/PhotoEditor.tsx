@@ -13,6 +13,7 @@ import {
 import { Link, usePage, router } from '@inertiajs/react';
 import { DEFAULT_SLOTS_CONFIG, SlotsConfig, getShapeBorderRadius } from './SlotConfigurator';
 import AdSlot from './AdSlot';
+import { getStudioCutout } from '@/lib/studioStorage';
 
 interface CampaignProps {
     id: number;
@@ -491,6 +492,49 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             console.error('Failed reading preloaded photo from sessionStorage', e);
         }
     }, []);
+
+    // Read incoming cutout from Standalone Background Remover / Studio
+    useEffect(() => {
+        const checkStudioImport = async () => {
+            const params = new URLSearchParams(window.location.search);
+            const fromStudio = params.get('from_studio') === '1';
+
+            if (fromStudio) {
+                try {
+                    const data = await getStudioCutout();
+                    if (data && data.cutoutDataUrl) {
+                        const img = new Image();
+                        img.crossOrigin = 'anonymous';
+                        img.onload = () => {
+                            setUserImage(img);
+                            setCutoutImage(img);
+                            initTouchupCanvas(img);
+                            setIsBgRemoved(true);
+                            setBgMode('transparent');
+
+                            if (data.originalDataUrl) {
+                                const origImg = new Image();
+                                origImg.crossOrigin = 'anonymous';
+                                origImg.onload = () => setOriginalUserImage(origImg);
+                                origImg.src = data.originalDataUrl;
+                            } else {
+                                setOriginalUserImage(img);
+                            }
+
+                            const processed = getFeatheredCutout(img, bgEdgeFeather, bgDeFringe);
+                            setProcessedCutout(processed);
+                            setActiveTab('bg');
+                        };
+                        img.src = data.cutoutDataUrl;
+                    }
+                } catch (err) {
+                    console.error('Failed to import photo from studio:', err);
+                }
+            }
+        };
+
+        checkStudioImport();
+    }, [initTouchupCanvas, getFeatheredCutout, bgEdgeFeather, bgDeFringe]);
 
     // Handle User Image File Upload
     const handleFileUpload = (file: File) => {

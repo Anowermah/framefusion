@@ -6,7 +6,7 @@ import {
     Search, Sparkles, Globe, Menu, X, User, 
     LayoutDashboard, Image, Bookmark, Settings, 
     ShieldCheck, LogOut, ChevronDown, Plus, Layers,
-    Flame, Compass, HelpCircle
+    Flame, Compass, HelpCircle, Scissors
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -23,6 +23,7 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
 
     const isAiEnabled = (platform_settings?.ai_assistant_enabled !== false) && 
                         (platform_settings?.ai_studio_page_enabled !== false);
+    const isBgRemovalEnabled = (platform_settings?.enable_ai_bg_removal !== false);
 
     const isSuperAdmin = user?.role === 'super_admin';
     const isAdmin = ['admin', 'super_admin'].includes(user?.role);
@@ -97,6 +98,20 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                                 >
                                     <Sparkles className="w-3 h-3 text-amber-400 fill-amber-400 animate-pulse" />
                                     <span>{language === 'bn' ? 'এআই স্টুডিও' : 'AI Studio'}</span>
+                                </Link>
+                            )}
+
+                            {isBgRemovalEnabled && (
+                                <Link 
+                                    href="/remove-bg" 
+                                    className={`px-3 py-1.5 rounded-full text-xs font-extrabold tracking-tight transition-all shrink-0 flex items-center gap-1.5 ${
+                                        isLinkActive('/remove-bg') 
+                                            ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs' 
+                                            : 'text-purple-700 hover:text-purple-900 hover:bg-purple-50'
+                                    }`}
+                                >
+                                    <Scissors className="w-3 h-3 text-purple-600" />
+                                    <span>{language === 'bn' ? 'ব্যাকগ্রাউন্ড রিমুভার' : 'BG Remover'}</span>
                                 </Link>
                             )}
                         </nav>

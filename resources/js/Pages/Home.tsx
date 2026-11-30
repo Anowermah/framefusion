@@ -10,7 +10,7 @@ import {
     Upload, Sliders, Download, CheckCircle, Shield,
     Users, HeartHandshake, Flag, GraduationCap, Cpu,
     Trophy, Briefcase, ChevronRight, Compass, Heart,
-    Camera, User
+    Camera, User, Scissors
 } from 'lucide-react';
 
 interface CategoryData {
@@ -143,7 +143,7 @@ export default function Home({
                             </p>
 
                             {/* Hero Action Buttons */}
-                            <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-2.5 sm:gap-3 pt-1 sm:pt-2 w-full max-w-sm mx-auto lg:mx-0">
+                            <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-2.5 sm:gap-3 pt-1 sm:pt-2 w-full max-w-lg mx-auto lg:mx-0">
                                 <Link
                                     href="/explore"
                                     className="w-full sm:w-auto px-6 sm:px-7 py-2.5 sm:py-3 text-xs font-black text-white bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 rounded-full shadow-md shadow-violet-500/25 active:scale-95 transition-all text-center flex items-center justify-center gap-2"
@@ -153,8 +153,16 @@ export default function Home({
                                 </Link>
 
                                 <Link
+                                    href="/remove-bg"
+                                    className="w-full sm:w-auto px-5 sm:px-6 py-2.5 sm:py-3 text-xs font-extrabold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200/80 rounded-full shadow-xs active:scale-95 transition-all text-center flex items-center justify-center gap-1.5"
+                                >
+                                    <Scissors className="w-3.5 h-3.5 text-purple-600" />
+                                    <span>{language === 'bn' ? 'ফটো ব্যাকগ্রাউন্ড রিমুভার' : 'BG Remover'}</span>
+                                </Link>
+
+                                <Link
                                     href="/campaigns/create"
-                                    className="w-full sm:w-auto px-6 sm:px-7 py-2.5 sm:py-3 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 border border-slate-200/80 rounded-full shadow-xs active:scale-95 transition-all text-center"
+                                    className="w-full sm:w-auto px-5 sm:px-6 py-2.5 sm:py-3 text-xs font-bold text-slate-800 bg-white hover:bg-slate-50 border border-slate-200/80 rounded-full shadow-xs active:scale-95 transition-all text-center"
                                 >
                                     {platform_settings?.hero_secondary_cta_text || t('startCampaign')}
                                 </Link>

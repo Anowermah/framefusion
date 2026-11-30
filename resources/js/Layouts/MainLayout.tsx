@@ -21,6 +21,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
     const hasAnnouncement = platform_settings?.announcement_enabled && platform_settings?.announcement_text && !bannerDismissed;
     const isAiStudioPage = url.startsWith('/ai-studio');
     const isEditorPage = url.includes('/editor');
+    const isBgRemoverPage = url.startsWith('/remove-bg');
 
     return (
         <div className="min-h-screen flex flex-col bg-[#F8F9FC] font-sans antialiased text-[#171923] w-full max-w-full min-w-0">
@@ -49,7 +50,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
             </div>
 
             {/* Top Header Ad Placement */}
-            {!isAiStudioPage && !isEditorPage && (
+            {!isAiStudioPage && !isEditorPage && !isBgRemoverPage && (
                 <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     <AdSlot slot="header_top" className="my-2" />
                 </div>
@@ -60,10 +61,10 @@ export default function MainLayout({ children }: MainLayoutProps) {
             </main>
             <Footer />
             <MobileBottomNav />
-            {!isAiStudioPage && !isEditorPage && <AiChatWidget />}
+            {!isAiStudioPage && !isEditorPage && !isBgRemoverPage && <AiChatWidget />}
 
             {/* Interstitial Popup & Sticky Footer Floating Ads */}
-            {!isEditorPage && (
+            {!isEditorPage && !isBgRemoverPage && (
                 <>
                     <AdPopupModal />
                     <StickyFooterAd />

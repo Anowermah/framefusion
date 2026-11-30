@@ -3,12 +3,16 @@
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdvertisementController;
 use App\Http\Controllers\AiStudioController;
+use App\Http\Controllers\BackgroundRemoverController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StaticPageController;
+use App\Models\Campaign;
+use App\Models\Category;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 
 // Public Pages
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -19,6 +23,11 @@ Route::get('/how-it-works', [StaticPageController::class, 'howItWorks'])->name('
 Route::get('/ai-studio', [AiStudioController::class, 'index'])->name('ai.studio');
 Route::post('/api/ai/search', [AiStudioController::class, 'search'])->name('api.ai.search');
 Route::post('/api/ai/chat', [AiStudioController::class, 'chat'])->name('api.ai.chat');
+
+// Standalone AI Background Remover Tool & Studio
+Route::get('/remove-bg', [BackgroundRemoverController::class, 'index'])->name('tools.bg-remover');
+Route::get('/tools/bg-remover', fn () => redirect()->route('tools.bg-remover'));
+Route::get('/api/tools/frames-search', [BackgroundRemoverController::class, 'searchFrames'])->name('api.tools.frames-search');
 
 // Campaign Details & Interactive Photo Editor
 Route::get('/campaigns/create', [CampaignController::class, 'create'])->name('campaigns.create');
@@ -34,22 +43,22 @@ Route::middleware(['auth'])->group(function () {
 });
 
 // Aliases & friendly redirects
-Route::get('/campaign/{slug}', fn($slug) => redirect()->route('campaigns.show', ['slug' => $slug]));
-Route::get('/campaign/{slug}/editor', fn($slug) => redirect()->route('campaigns.editor', ['slug' => $slug]));
-Route::get('/campaign/{slug}/edit', fn($slug) => redirect()->route('campaigns.edit', ['id' => $slug]));
-Route::get('/campaign/{slug}/og-image', fn($slug) => redirect()->route('campaigns.og-image', ['slug' => $slug]));
-Route::get('/category/{slug}', fn($slug) => redirect()->route('campaigns.explore', ['category' => $slug]));
-Route::get('/categories/{slug}', fn($slug) => redirect()->route('campaigns.explore', ['category' => $slug]));
-Route::get('/search', fn() => redirect()->route('campaigns.explore'));
+Route::get('/campaign/{slug}', fn ($slug) => redirect()->route('campaigns.show', ['slug' => $slug]));
+Route::get('/campaign/{slug}/editor', fn ($slug) => redirect()->route('campaigns.editor', ['slug' => $slug]));
+Route::get('/campaign/{slug}/edit', fn ($slug) => redirect()->route('campaigns.edit', ['id' => $slug]));
+Route::get('/campaign/{slug}/og-image', fn ($slug) => redirect()->route('campaigns.og-image', ['slug' => $slug]));
+Route::get('/category/{slug}', fn ($slug) => redirect()->route('campaigns.explore', ['category' => $slug]));
+Route::get('/categories/{slug}', fn ($slug) => redirect()->route('campaigns.explore', ['category' => $slug]));
+Route::get('/search', fn () => redirect()->route('campaigns.explore'));
 
 // SEO Dynamic Sitemaps & Crawlers
 Route::get('/sitemap.xml', function () {
-    $campaigns = \App\Models\Campaign::where('status', 'published')
+    $campaigns = Campaign::where('status', 'published')
         ->where('visibility', 'public')
         ->latest('updated_at')
         ->get();
 
-    $categories = \App\Models\Category::all();
+    $categories = Category::all();
 
     $xml = '<?xml version="1.0" encoding="UTF-8"?>';
     $xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">';
@@ -68,15 +77,15 @@ Route::get('/sitemap.xml', function () {
 
     foreach ($staticRoutes as $r) {
         $xml .= '<url>';
-        $xml .= '<loc>' . htmlspecialchars($r['url']) . '</loc>';
-        $xml .= '<changefreq>' . $r['changefreq'] . '</changefreq>';
-        $xml .= '<priority>' . $r['priority'] . '</priority>';
+        $xml .= '<loc>'.htmlspecialchars($r['url']).'</loc>';
+        $xml .= '<changefreq>'.$r['changefreq'].'</changefreq>';
+        $xml .= '<priority>'.$r['priority'].'</priority>';
         $xml .= '</url>';
     }
 
     foreach ($categories as $cat) {
         $xml .= '<url>';
-        $xml .= '<loc>' . htmlspecialchars(route('campaigns.explore', ['category' => $cat->slug])) . '</loc>';
+        $xml .= '<loc>'.htmlspecialchars(route('campaigns.explore', ['category' => $cat->slug])).'</loc>';
         $xml .= '<changefreq>weekly</changefreq>';
         $xml .= '<priority>0.8</priority>';
         $xml .= '</url>';
@@ -88,15 +97,15 @@ Route::get('/sitemap.xml', function () {
         $lastmod = $camp->updated_at ? $camp->updated_at->toAtomString() : now()->toAtomString();
 
         $xml .= '<url>';
-        $xml .= '<loc>' . htmlspecialchars($campUrl) . '</loc>';
-        $xml .= '<lastmod>' . $lastmod . '</lastmod>';
+        $xml .= '<loc>'.htmlspecialchars($campUrl).'</loc>';
+        $xml .= '<lastmod>'.$lastmod.'</lastmod>';
         $xml .= '<changefreq>weekly</changefreq>';
         $xml .= '<priority>0.85</priority>';
         if ($frameUrl) {
             $xml .= '<image:image>';
-            $xml .= '<image:loc>' . htmlspecialchars($frameUrl) . '</image:loc>';
-            $xml .= '<image:title>' . htmlspecialchars($camp->title) . '</image:title>';
-            $xml .= '<image:caption>' . htmlspecialchars($camp->description ? \Illuminate\Support\Str::limit($camp->description, 100) : $camp->title) . '</image:caption>';
+            $xml .= '<image:loc>'.htmlspecialchars($frameUrl).'</image:loc>';
+            $xml .= '<image:title>'.htmlspecialchars($camp->title).'</image:title>';
+            $xml .= '<image:caption>'.htmlspecialchars($camp->description ? Str::limit($camp->description, 100) : $camp->title).'</image:caption>';
             $xml .= '</image:image>';
         }
         $xml .= '</url>';
@@ -113,6 +122,7 @@ Route::get('/sitemap.xml', function () {
 Route::get('/robots.txt', function () {
     $sitemapUrl = url('/sitemap.xml');
     $content = "User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /dashboard/\nDisallow: /profile/\nDisallow: /login\nDisallow: /register\nDisallow: /password/\n\nSitemap: {$sitemapUrl}\n";
+
     return response($content, 200, [
         'Content-Type' => 'text/plain',
         'Cache-Control' => 'public, max-age=86400',
@@ -122,15 +132,15 @@ Route::get('/robots.txt', function () {
 // Direct Storage & Uploaded Frames Handler (CPanel, LiteSpeed & Shared Hosting compatibility)
 Route::match(['get', 'head'], '/storage/{path}', function (string $path) {
     // 1. Check storage/app/public
-    $appPublicFile = storage_path('app/public/' . $path);
+    $appPublicFile = storage_path('app/public/'.$path);
     if (file_exists($appPublicFile) && is_file($appPublicFile)) {
         // Sync to public/storage so webserver can also serve it directly
-        $pubFile = public_path('storage/' . $path);
+        $pubFile = public_path('storage/'.$path);
         $pubDir = dirname($pubFile);
-        if (!file_exists($pubDir)) {
+        if (! file_exists($pubDir)) {
             @mkdir($pubDir, 0755, true);
         }
-        if (!file_exists($pubFile)) {
+        if (! file_exists($pubFile)) {
             @copy($appPublicFile, $pubFile);
             @chmod($pubFile, 0644);
         }
@@ -143,7 +153,7 @@ Route::match(['get', 'head'], '/storage/{path}', function (string $path) {
     }
 
     // 2. Check public/storage
-    $publicStorageFile = public_path('storage/' . $path);
+    $publicStorageFile = public_path('storage/'.$path);
     if (file_exists($publicStorageFile) && is_file($publicStorageFile)) {
         return response()->file($publicStorageFile, [
             'Access-Control-Allow-Origin' => '*',
@@ -161,7 +171,6 @@ Route::options('/storage/{path}', function () {
         ->header('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS')
         ->header('Access-Control-Allow-Headers', '*');
 })->where('path', '.*');
-
 
 // Campaign Actions (Guest & User)
 Route::get('/campaigns/{id}/supporters', [CampaignController::class, 'getSupporters'])->name('campaigns.supporters.list');

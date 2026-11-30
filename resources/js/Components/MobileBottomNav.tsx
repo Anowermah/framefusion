@@ -5,7 +5,7 @@ import {
     Home, Compass, Plus, Flame, User, 
     ShieldCheck, LayoutDashboard, Users, Layers, 
     Settings, LogOut, Sparkles, Image,
-    Bookmark, Globe, ArrowRight, X, ExternalLink
+    Bookmark, Globe, ArrowRight, X, ExternalLink, Scissors
 } from 'lucide-react';
 
 export default function MobileBottomNav() {
@@ -17,6 +17,7 @@ export default function MobileBottomNav() {
 
     const isAiEnabled = (platform_settings?.ai_assistant_enabled !== false) && 
                         (platform_settings?.ai_studio_page_enabled !== false);
+    const isBgRemovalEnabled = (platform_settings?.enable_ai_bg_removal !== false);
     const isAdminRoute = url.startsWith('/admin');
     const isEditorRoute = url.includes('/editor');
     const isSuperAdmin = user?.role === 'super_admin';
@@ -357,6 +358,21 @@ export default function MobileBottomNav() {
                                                 <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 fill-amber-300 text-amber-300 animate-pulse" />
                                             </div>
                                             <span className="text-[11px] sm:text-xs font-black text-violet-900 line-clamp-1">AI Studio</span>
+                                        </Link>
+                                    )}
+
+                                    {isBgRemovalEnabled && (
+                                        <Link
+                                            href="/remove-bg"
+                                            onClick={() => setSheetOpen(false)}
+                                            className="flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl bg-gradient-to-b from-purple-50 to-white hover:bg-purple-100/70 border border-purple-200/80 text-center transition-all active:scale-95 shadow-xs"
+                                        >
+                                            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center mb-1 shadow-xs">
+                                                <Scissors className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+                                            </div>
+                                            <span className="text-[11px] sm:text-xs font-black text-purple-900 line-clamp-1">
+                                                {language === 'bn' ? 'রিমুভার' : 'BG Remover'}
+                                            </span>
                                         </Link>
                                     )}
 

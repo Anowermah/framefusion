@@ -218,6 +218,16 @@ class AdvertisementTest extends TestCase
         $this->assertEquals(11, $ad->fresh()->clicks_count);
     }
 
+    public function test_ensure_table_exists_auto_creates_table(): void
+    {
+        \Illuminate\Support\Facades\Schema::dropIfExists('advertisements');
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('advertisements'));
+
+        Advertisement::ensureTableExists();
+
+        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasTable('advertisements'));
+    }
+
     public function test_public_click_redirect(): void
     {
         $ad = Advertisement::create([

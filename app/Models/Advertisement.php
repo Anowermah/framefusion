@@ -214,6 +214,43 @@ class Advertisement extends Model
     }
 
     /**
+     * Auto-create advertisements table if missing in MySQL/Shared Hosting
+     */
+    public static function ensureTableExists(): void
+    {
+        try {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('advertisements')) {
+                \Illuminate\Support\Facades\Schema::create('advertisements', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    $table->id();
+                    $table->string('title');
+                    $table->string('slot');
+                    $table->string('size_variant')->default('leaderboard_standard');
+                    $table->string('type')->default('image');
+                    $table->string('image_url')->nullable();
+                    $table->string('target_url')->nullable();
+                    $table->boolean('open_in_new_tab')->default(true);
+                    $table->text('code_snippet')->nullable();
+                    $table->string('device_target')->default('all');
+                    $table->integer('popup_delay_seconds')->default(3);
+                    $table->string('popup_frequency')->default('once_per_session');
+                    $table->boolean('is_active')->default(true);
+                    $table->dateTime('start_date')->nullable();
+                    $table->dateTime('end_date')->nullable();
+                    $table->unsignedBigInteger('impressions_count')->default(0);
+                    $table->unsignedBigInteger('clicks_count')->default(0);
+                    $table->integer('order')->default(0);
+                    $table->timestamps();
+
+                    $table->index(['slot', 'is_active']);
+                    $table->index(['device_target', 'is_active']);
+                });
+            }
+        } catch (\Throwable $e) {
+            // Gracefully ignore
+        }
+    }
+
+    /**
      * Increment impressions count safely
      */
     public function recordImpression(): void

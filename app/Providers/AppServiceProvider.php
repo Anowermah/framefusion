@@ -133,6 +133,11 @@ class AppServiceProvider extends ServiceProvider
                 }
             } catch (\Throwable $e) {}
 
+            // Auto-heal missing advertisements table on shared hosting/cPanel
+            try {
+                \App\Models\Advertisement::ensureTableExists();
+            } catch (\Throwable $e) {}
+
             // Auto-heal missing Twibbonize columns on campaigns table
             try {
                 if (Schema::hasTable('campaigns')) {

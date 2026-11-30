@@ -31,29 +31,39 @@ class AdvertisementController extends Controller implements HasMiddleware
      */
     public function index(Request $request)
     {
+        Advertisement::ensureTableExists();
+
         $slotFilter = $request->query('slot');
         $statusFilter = $request->query('status');
 
-        $query = Advertisement::query();
+        if (!Schema::hasTable('advertisements')) {
+            $ads = collect([]);
+            $allAds = collect([]);
+            $totalImpressions = 0;
+            $totalClicks = 0;
+            $ctr = 0;
+        } else {
+            $query = Advertisement::query();
 
-        if ($slotFilter) {
-            $query->where('slot', $slotFilter);
+            if ($slotFilter) {
+                $query->where('slot', $slotFilter);
+            }
+
+            if ($statusFilter === 'active') {
+                $query->where('is_active', true);
+            } elseif ($statusFilter === 'inactive') {
+                $query->where('is_active', false);
+            }
+
+            $ads = $query->orderBy('order', 'asc')
+                ->orderBy('id', 'desc')
+                ->get();
+
+            $allAds = Advertisement::all();
+            $totalImpressions = $allAds->sum('impressions_count');
+            $totalClicks = $allAds->sum('clicks_count');
+            $ctr = $totalImpressions > 0 ? round(($totalClicks / $totalImpressions) * 100, 2) : 0;
         }
-
-        if ($statusFilter === 'active') {
-            $query->where('is_active', true);
-        } elseif ($statusFilter === 'inactive') {
-            $query->where('is_active', false);
-        }
-
-        $ads = $query->orderBy('order', 'asc')
-            ->orderBy('id', 'desc')
-            ->get();
-
-        $allAds = Advertisement::all();
-        $totalImpressions = $allAds->sum('impressions_count');
-        $totalClicks = $allAds->sum('clicks_count');
-        $ctr = $totalImpressions > 0 ? round(($totalClicks / $totalImpressions) * 100, 2) : 0;
 
         $slots = [
             [
@@ -123,6 +133,8 @@ class AdvertisementController extends Controller implements HasMiddleware
      */
     public function store(Request $request)
     {
+        Advertisement::ensureTableExists();
+
         $request->merge([
             'is_active' => $request->boolean('is_active'),
             'open_in_new_tab' => $request->boolean('open_in_new_tab', true),
@@ -283,6 +295,9 @@ class AdvertisementController extends Controller implements HasMiddleware
     public function recordImpression(int $id)
     {
         try {
+            if (!Schema::hasTable('advertisements')) {
+                return response()->json(['status' => 'not_available']);
+            }
             $ad = Advertisement::find($id);
             if ($ad && $ad->is_active) {
                 $ad->recordImpression();
@@ -299,6 +314,9 @@ class AdvertisementController extends Controller implements HasMiddleware
     public function recordClick(int $id)
     {
         try {
+            if (!Schema::hasTable('advertisements')) {
+                return response()->json(['status' => 'not_available'], 404);
+            }
             $ad = Advertisement::find($id);
             if ($ad) {
                 $ad->recordClick();

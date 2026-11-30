@@ -271,7 +271,11 @@ export default function AdminSettings({
         setSlideSaving(true);
         const data = new FormData();
         Object.entries(slideForm).forEach(([k, v]) => {
-            if (v !== null && v !== undefined) data.append(k, String(v));
+            if (k === 'is_active') {
+                data.append(k, v ? '1' : '0');
+            } else if (v !== null && v !== undefined && v !== '') {
+                data.append(k, String(v));
+            }
         });
         if (slideImageFile) data.append('image_file', slideImageFile);
         if (slideSecImageFile) data.append('secondary_image_file', slideSecImageFile);
@@ -283,7 +287,12 @@ export default function AdminSettings({
                 setSlideSaving(false);
                 setSlideModalOpen(false);
             },
-            onError: () => setSlideSaving(false),
+            onError: (errs) => {
+                setSlideSaving(false);
+                console.error('Slide save error:', errs);
+                const firstMsg = Object.values(errs || {})[0] as string;
+                alert('স্লাইড সংরক্ষণ করতে ব্যর্থ হয়েছে: ' + (firstMsg || 'দয়া করে ফর্মের তথ্য যাচাই করুন'));
+            },
         });
     };
 

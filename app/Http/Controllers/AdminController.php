@@ -405,6 +405,22 @@ class AdminController extends Controller implements HasMiddleware
     {
         HeroSlide::ensureTableExists();
 
+        // Normalize inputs for robust FormData parsing
+        if ($request->has('is_active')) {
+            $request->merge([
+                'is_active' => $request->boolean('is_active'),
+            ]);
+        }
+        if ($request->has('start_date') && trim((string) $request->start_date) === '') {
+            $request->merge(['start_date' => null]);
+        }
+        if ($request->has('end_date') && trim((string) $request->end_date) === '') {
+            $request->merge(['end_date' => null]);
+        }
+        if ($request->has('order') && trim((string) $request->order) === '') {
+            $request->merge(['order' => null]);
+        }
+
         $request->validate([
             'title' => 'required|string|max:255',
             'title_bn' => 'nullable|string|max:255',
@@ -463,7 +479,7 @@ class AdminController extends Controller implements HasMiddleware
             $secImageUrl = '/storage/hero_slides/' . $fileName;
         }
 
-        $maxOrder = HeroSlide::max('order') ?? 0;
+        $order = $request->filled('order') ? (int) $request->order : 1;
 
         HeroSlide::create([
             'title' => $request->title,
@@ -481,7 +497,7 @@ class AdminController extends Controller implements HasMiddleware
             'secondary_cta_text_bn' => $request->secondary_cta_text_bn ?: 'ক্যাম্পেইন শুরু করুন',
             'secondary_cta_link' => $request->secondary_cta_link ?: '/campaigns/create',
             'theme_gradient' => $request->theme_gradient ?: 'violet',
-            'order' => $request->filled('order') ? (int) $request->order : ($maxOrder + 1),
+            'order' => $order,
             'is_active' => $request->boolean('is_active', true),
             'start_date' => $request->start_date,
             'end_date' => $request->end_date,
@@ -496,6 +512,22 @@ class AdminController extends Controller implements HasMiddleware
     public function updateHeroSlide(Request $request, int $id)
     {
         $slide = HeroSlide::findOrFail($id);
+
+        // Normalize inputs for robust FormData parsing
+        if ($request->has('is_active')) {
+            $request->merge([
+                'is_active' => $request->boolean('is_active'),
+            ]);
+        }
+        if ($request->has('start_date') && trim((string) $request->start_date) === '') {
+            $request->merge(['start_date' => null]);
+        }
+        if ($request->has('end_date') && trim((string) $request->end_date) === '') {
+            $request->merge(['end_date' => null]);
+        }
+        if ($request->has('order') && trim((string) $request->order) === '') {
+            $request->merge(['order' => null]);
+        }
 
         $request->validate([
             'title' => 'required|string|max:255',

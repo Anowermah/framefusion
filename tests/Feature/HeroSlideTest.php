@@ -80,6 +80,33 @@ class HeroSlideTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_store_hero_slide_with_formdata_string_boolean_and_empty_dates(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $response = $this->actingAs($admin)->post('/admin/hero-slides', [
+            'title' => 'FormData Spring Fest',
+            'title_bn' => 'বসন্ত উৎসব ২০২৬',
+            'image_url' => '/storage/frames/test.png',
+            'is_active' => 'true', // string from FormData
+            'start_date' => '',
+            'end_date' => '',
+            'order' => '1',
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('hero_slides', [
+            'title' => 'FormData Spring Fest',
+            'is_active' => 1,
+            'start_date' => null,
+            'end_date' => null,
+        ]);
+
+        // Verify it is returned by HeroSlide::active()
+        $activeSlides = HeroSlide::active()->get();
+        $this->assertTrue($activeSlides->contains('title', 'FormData Spring Fest'));
+    }
+
     public function test_admin_can_update_hero_slide(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

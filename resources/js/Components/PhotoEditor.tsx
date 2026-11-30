@@ -614,25 +614,41 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             // Lazy dynamic import of @imgly/background-removal to keep initial bundle size light
             const { removeBackground } = await import('@imgly/background-removal');
 
-            setBgRemovalProgress(55);
+            setBgRemovalProgress(45);
 
-            // Run High-Precision Large Neural Network (Full ISNet 32-bit Model with 100% Quality Output)
-            const outputBlob = await removeBackground(inputBlob, {
-                progress: (key: string, current: number, total: number) => {
-                    if (total > 0) {
-                        const p = Math.round(55 + (current / total) * 40);
-                        setBgRemovalProgress(Math.min(96, p));
-                    }
-                },
-                model: 'large', // Maps to full-precision 'isnet' 32-bit neural network (Option 1)
-                output: {
-                    format: 'image/png',
-                    quality: 1.0,
-                    type: 'foreground',
-                },
-                rescale: true,
-                device: 'gpu', // Leverages WebGPU hardware acceleration with seamless CPU fallback
-            });
+            // Run Client-Side WASM SIMD Neural Network
+            // We use 'small' (isnet_quint8, 42MB) which is 4x smaller, 3x faster, low RAM and 100% compatible
+            // device: 'cpu' uses WASM SIMD multi-threading (zero WebGPU driver/shader crashes)
+            let outputBlob: Blob;
+            try {
+                outputBlob = await removeBackground(inputBlob, {
+                    progress: (key: string, current: number, total: number) => {
+                        if (total > 0) {
+                            const p = Math.round(45 + (current / total) * 50);
+                            setBgRemovalProgress(Math.min(96, p));
+                        }
+                    },
+                    model: 'small',
+                    device: 'cpu',
+                    output: {
+                        format: 'image/png',
+                        quality: 1.0,
+                        type: 'foreground',
+                    },
+                    rescale: true,
+                });
+            } catch (initialErr) {
+                console.warn('Primary WASM SIMD attempt fallback in PhotoEditor...', initialErr);
+                outputBlob = await removeBackground(inputBlob, {
+                    model: 'small',
+                    output: {
+                        format: 'image/png',
+                        quality: 1.0,
+                        type: 'foreground',
+                    },
+                    rescale: true,
+                });
+            }
 
             setBgRemovalProgress(97);
 

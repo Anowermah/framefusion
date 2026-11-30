@@ -274,44 +274,83 @@ export default function BgRemover({
 
     // AI Background Removal Action
     const handleRemoveBackground = async () => {
-        if (!userImage || isRemovingBg) return;
+        const sourceImage = originalUserImage || userImage;
+        if (!sourceImage || isRemovingBg) return;
+
         setIsRemovingBg(true);
-        setBgRemovalProgress(5);
+        setBgRemovalProgress(10);
 
         try {
-            const maxDim = 2048;
-            let processSource: HTMLImageElement | HTMLCanvasElement = originalUserImage || userImage;
-
-            if (userImage.width > maxDim || userImage.height > maxDim) {
-                const scale = maxDim / Math.max(userImage.width, userImage.height);
-                const scaledCanvas = document.createElement('canvas');
-                scaledCanvas.width = Math.round(userImage.width * scale);
-                scaledCanvas.height = Math.round(userImage.height * scale);
-                const sCtx = scaledCanvas.getContext('2d');
-                if (sCtx) {
-                    sCtx.drawImage(userImage, 0, 0, scaledCanvas.width, scaledCanvas.height);
-                    processSource = scaledCanvas;
+            // High-Resolution Detail Preservation: Max dimension 1920px (prevents OOM on mobile, ultra-sharp edges)
+            const maxDim = 1920;
+            let srcW = sourceImage.naturalWidth || sourceImage.width;
+            let srcH = sourceImage.naturalHeight || sourceImage.height;
+            if (srcW > maxDim || srcH > maxDim) {
+                if (srcW > srcH) {
+                    srcH = Math.round((srcH * maxDim) / srcW);
+                    srcW = maxDim;
+                } else {
+                    srcW = Math.round((srcW * maxDim) / srcH);
+                    srcH = maxDim;
                 }
             }
 
-            const blob = await removeBackground(processSource, {
-                model: 'large',
-                device: 'gpu',
-                output: {
-                    format: 'image/png',
-                    quality: 1.0,
-                    type: 'foreground',
-                },
-                rescale: true,
-                progress: (key: string, current: number, total: number) => {
-                    if (total > 0) {
-                        const pct = Math.min(99, Math.round((current / total) * 100));
-                        setBgRemovalProgress(pct);
-                    }
-                },
+            const offscreen = document.createElement('canvas');
+            offscreen.width = srcW;
+            offscreen.height = srcH;
+            const offCtx = offscreen.getContext('2d');
+            if (!offCtx) throw new Error('Could not create offscreen canvas context');
+            offCtx.drawImage(sourceImage, 0, 0, srcW, srcH);
+
+            setBgRemovalProgress(25);
+
+            // Convert canvas into an explicit PNG Blob (ensures valid ImageSource for @imgly/background-removal)
+            const inputBlob = await new Promise<Blob>((resolve, reject) => {
+                offscreen.toBlob((b) => {
+                    if (b) resolve(b);
+                    else reject(new Error('Canvas to blob conversion failed'));
+                }, 'image/png');
             });
 
-            const cutoutUrl = URL.createObjectURL(blob);
+            setBgRemovalProgress(40);
+
+            // Run Client-Side WASM SIMD Neural Network
+            // We use 'small' (isnet_quint8, 42MB) which is 4x smaller, 3x faster, low RAM and 100% compatible
+            // device: 'cpu' uses WASM SIMD multi-threading (zero WebGPU driver/shader crashes)
+            let outputBlob: Blob;
+            try {
+                outputBlob = await removeBackground(inputBlob, {
+                    model: 'small',
+                    device: 'cpu',
+                    output: {
+                        format: 'image/png',
+                        quality: 1.0,
+                        type: 'foreground',
+                    },
+                    rescale: true,
+                    progress: (key: string, current: number, total: number) => {
+                        if (total > 0) {
+                            const pct = Math.round(40 + (current / total) * 55);
+                            setBgRemovalProgress(Math.min(97, pct));
+                        }
+                    },
+                });
+            } catch (initialErr) {
+                console.warn('Primary WASM SIMD run fallback...', initialErr);
+                outputBlob = await removeBackground(inputBlob, {
+                    model: 'small',
+                    output: {
+                        format: 'image/png',
+                        quality: 1.0,
+                        type: 'foreground',
+                    },
+                    rescale: true,
+                });
+            }
+
+            setBgRemovalProgress(98);
+
+            const cutoutUrl = URL.createObjectURL(outputBlob);
             const cutout = new Image();
             cutout.onload = () => {
                 setCutoutImage(cutout);
@@ -321,11 +360,19 @@ export default function BgRemover({
                 setIsRemovingBg(false);
                 setBgRemovalProgress(100);
             };
+            cutout.onerror = () => {
+                setIsRemovingBg(false);
+                setBgRemovalProgress(0);
+                alert(language === 'bn' ? 'কাটআউট ছবি লোড করতে ব্যর্থ হয়েছে।' : 'Failed to load cutout image.');
+            };
             cutout.src = cutoutUrl;
         } catch (error) {
             console.error('AI background removal error:', error);
             setIsRemovingBg(false);
-            alert(language === 'bn' ? 'ব্যাকগ্রাউন্ড রিমুভ করতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।' : 'Background removal failed. Please try again.');
+            setBgRemovalProgress(0);
+            alert(language === 'bn' 
+                ? 'ব্যাকগ্রাউন্ড রিমুভ করতে সমস্যা হয়েছে। অনুগ্রহ করে ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।' 
+                : 'Background removal failed. Please check your connection and try again.');
         }
     };
 

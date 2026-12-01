@@ -8,13 +8,17 @@ use App\Models\GeneratedPhoto;
 use App\Models\HeroSlide;
 use App\Models\PlatformSetting;
 use App\Models\Report;
+use App\Models\SiteVisit;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 class AdminController extends Controller implements HasMiddleware
@@ -23,9 +27,10 @@ class AdminController extends Controller implements HasMiddleware
     {
         return [
             new Middleware(function ($request, $next) {
-                if (!Auth::check() || !Auth::user()->isAdmin()) {
+                if (! Auth::check() || ! Auth::user()->isAdmin()) {
                     abort(403, 'Unauthorized. Admin or Super Admin access required.');
                 }
+
                 return $next($request);
             }),
         ];
@@ -76,8 +81,8 @@ class AdminController extends Controller implements HasMiddleware
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%")
-                  ->orWhere('username', 'like', "%{$search}%");
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('username', 'like', "%{$search}%");
             });
         }
 
@@ -104,18 +109,18 @@ class AdminController extends Controller implements HasMiddleware
         $targetUser = User::findOrFail($id);
 
         // Only super_admin can create or modify super_admin roles
-        if ($targetUser->role === 'super_admin' && !$currentUser->isSuperAdmin()) {
+        if ($targetUser->role === 'super_admin' && ! $currentUser->isSuperAdmin()) {
             return back()->with('error', 'Only Super Admin can modify another Super Admin account.');
         }
 
-        if ($request->role === 'super_admin' && !$currentUser->isSuperAdmin()) {
+        if ($request->role === 'super_admin' && ! $currentUser->isSuperAdmin()) {
             return back()->with('error', 'Only Super Admin can promote someone to Super Admin.');
         }
 
         $targetUser->role = $request->role;
         $targetUser->save();
 
-        return back()->with('success', 'User role updated to ' . $request->role . '.');
+        return back()->with('success', 'User role updated to '.$request->role.'.');
     }
 
     public function toggleUserStatus(int $id)
@@ -127,33 +132,35 @@ class AdminController extends Controller implements HasMiddleware
             return back()->with('error', 'You cannot suspend your own account.');
         }
 
-        if ($targetUser->isSuperAdmin() && !$currentUser->isSuperAdmin()) {
+        if ($targetUser->isSuperAdmin() && ! $currentUser->isSuperAdmin()) {
             return back()->with('error', 'Only Super Admin can suspend a Super Admin.');
         }
 
         $targetUser->status = $targetUser->status === 'active' ? 'suspended' : 'active';
         $targetUser->save();
 
-        return back()->with('success', 'User status updated to ' . $targetUser->status . '.');
+        return back()->with('success', 'User status updated to '.$targetUser->status.'.');
     }
 
     public function toggleUserVerification(int $id)
     {
         $targetUser = User::findOrFail($id);
-        if (!Schema::hasColumn('users', 'is_verified')) {
+        if (! Schema::hasColumn('users', 'is_verified')) {
             try {
                 Schema::table('users', function ($table) {
                     $table->boolean('is_verified')->default(false);
                 });
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+            }
         }
 
         if (Schema::hasColumn('users', 'is_verified')) {
-            $targetUser->is_verified = !$targetUser->is_verified;
+            $targetUser->is_verified = ! $targetUser->is_verified;
             $targetUser->save();
         }
 
-        $statusText = !empty($targetUser->is_verified) ? 'verified as Official Creator' : 'unverified';
+        $statusText = ! empty($targetUser->is_verified) ? 'verified as Official Creator' : 'unverified';
+
         return back()->with('success', "User {$targetUser->name} is now {$statusText}.");
     }
 
@@ -166,14 +173,14 @@ class AdminController extends Controller implements HasMiddleware
         $currentUser = Auth::user();
         $targetUser = User::findOrFail($id);
 
-        if ($targetUser->isSuperAdmin() && !$currentUser->isSuperAdmin()) {
+        if ($targetUser->isSuperAdmin() && ! $currentUser->isSuperAdmin()) {
             return back()->with('error', 'Only Super Admin can reset a Super Admin password.');
         }
 
         $targetUser->password = Hash::make($request->password);
         $targetUser->save();
 
-        return back()->with('success', 'Password reset successfully for ' . $targetUser->name . '.');
+        return back()->with('success', 'Password reset successfully for '.$targetUser->name.'.');
     }
 
     public function deleteUser(int $id)
@@ -185,7 +192,7 @@ class AdminController extends Controller implements HasMiddleware
             return back()->with('error', 'You cannot delete your own account.');
         }
 
-        if ($targetUser->isSuperAdmin() && !$currentUser->isSuperAdmin()) {
+        if ($targetUser->isSuperAdmin() && ! $currentUser->isSuperAdmin()) {
             return back()->with('error', 'Only Super Admin can delete a Super Admin account.');
         }
 
@@ -204,7 +211,7 @@ class AdminController extends Controller implements HasMiddleware
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('title', 'like', "%{$search}%")
-                  ->orWhere('slug', 'like', "%{$search}%");
+                    ->orWhere('slug', 'like', "%{$search}%");
             });
         }
 
@@ -229,7 +236,7 @@ class AdminController extends Controller implements HasMiddleware
     public function toggleCampaignFeature(int $id)
     {
         $campaign = Campaign::findOrFail($id);
-        $campaign->is_featured = !$campaign->is_featured;
+        $campaign->is_featured = ! $campaign->is_featured;
         $campaign->save();
 
         return back()->with('success', 'Campaign feature status updated.');
@@ -238,7 +245,7 @@ class AdminController extends Controller implements HasMiddleware
     public function toggleCampaignTrending(int $id)
     {
         $campaign = Campaign::findOrFail($id);
-        $campaign->is_trending = !$campaign->is_trending;
+        $campaign->is_trending = ! $campaign->is_trending;
         $campaign->save();
 
         return back()->with('success', 'Campaign trending status updated.');
@@ -254,7 +261,7 @@ class AdminController extends Controller implements HasMiddleware
         $campaign->status = $request->status;
         $campaign->save();
 
-        return back()->with('success', 'Campaign status updated to ' . $request->status . '.');
+        return back()->with('success', 'Campaign status updated to '.$request->status.'.');
     }
 
     public function adminDeleteCampaign(int $id)
@@ -305,7 +312,7 @@ class AdminController extends Controller implements HasMiddleware
         $request->validate([
             'name' => 'required|string|max:100',
             'name_bn' => 'nullable|string|max:100',
-            'slug' => 'required|string|unique:categories,slug,' . $id,
+            'slug' => 'required|string|unique:categories,slug,'.$id,
             'description' => 'nullable|string',
             'icon' => 'nullable|string',
             'order' => 'nullable|integer',
@@ -343,7 +350,7 @@ class AdminController extends Controller implements HasMiddleware
     {
         $reports = Schema::hasTable('reports')
             ? Report::with(['campaign', 'reporter'])->latest()->paginate(15)
-            : new \Illuminate\Pagination\LengthAwarePaginator([], 0, 15);
+            : new LengthAwarePaginator([], 0, 15);
 
         return Inertia::render('Admin/Reports', [
             'reports' => $reports,
@@ -367,7 +374,7 @@ class AdminController extends Controller implements HasMiddleware
     {
         try {
             HeroSlide::ensureTableExists();
-            $heroSlides = \Illuminate\Support\Facades\Schema::hasTable('hero_slides')
+            $heroSlides = Schema::hasTable('hero_slides')
                 ? HeroSlide::orderBy('order')->orderBy('id')->get()
                 : collect([]);
         } catch (\Throwable $e) {
@@ -448,35 +455,35 @@ class AdminController extends Controller implements HasMiddleware
         $imageUrl = $request->input('image_url') ?: '/storage/frames/bangladesh-independence.png';
         if ($request->hasFile('image_file')) {
             $file = $request->file('image_file');
-            $fileName = time() . '_slide_' . \Illuminate\Support\Str::slug($request->title) . '.' . $file->getClientOriginalExtension();
+            $fileName = time().'_slide_'.Str::slug($request->title).'.'.$file->getClientOriginalExtension();
             $file->storeAs('hero_slides', $fileName, 'public');
 
-            $storedPath = storage_path('app/public/hero_slides/' . $fileName);
+            $storedPath = storage_path('app/public/hero_slides/'.$fileName);
             $publicDir = public_path('storage/hero_slides');
-            if (!file_exists($publicDir)) {
+            if (! file_exists($publicDir)) {
                 @mkdir($publicDir, 0755, true);
             }
             if (file_exists($storedPath)) {
-                @copy($storedPath, $publicDir . '/' . $fileName);
+                @copy($storedPath, $publicDir.'/'.$fileName);
             }
-            $imageUrl = '/storage/hero_slides/' . $fileName;
+            $imageUrl = '/storage/hero_slides/'.$fileName;
         }
 
         $secImageUrl = $request->input('secondary_image_url');
         if ($request->hasFile('secondary_image_file')) {
             $file = $request->file('secondary_image_file');
-            $fileName = time() . '_sec_slide_' . \Illuminate\Support\Str::slug($request->title) . '.' . $file->getClientOriginalExtension();
+            $fileName = time().'_sec_slide_'.Str::slug($request->title).'.'.$file->getClientOriginalExtension();
             $file->storeAs('hero_slides', $fileName, 'public');
 
-            $storedPath = storage_path('app/public/hero_slides/' . $fileName);
+            $storedPath = storage_path('app/public/hero_slides/'.$fileName);
             $publicDir = public_path('storage/hero_slides');
-            if (!file_exists($publicDir)) {
+            if (! file_exists($publicDir)) {
                 @mkdir($publicDir, 0755, true);
             }
             if (file_exists($storedPath)) {
-                @copy($storedPath, $publicDir . '/' . $fileName);
+                @copy($storedPath, $publicDir.'/'.$fileName);
             }
-            $secImageUrl = '/storage/hero_slides/' . $fileName;
+            $secImageUrl = '/storage/hero_slides/'.$fileName;
         }
 
         $order = $request->filled('order') ? (int) $request->order : 1;
@@ -557,7 +564,7 @@ class AdminController extends Controller implements HasMiddleware
             'title', 'title_bn', 'subtitle', 'subtitle_bn',
             'badge_text', 'badge_text_bn', 'cta_text', 'cta_text_bn',
             'cta_link', 'secondary_cta_text', 'secondary_cta_text_bn',
-            'secondary_cta_link', 'theme_gradient', 'order', 'start_date', 'end_date'
+            'secondary_cta_link', 'theme_gradient', 'order', 'start_date', 'end_date',
         ]);
 
         if ($request->has('is_active')) {
@@ -570,18 +577,18 @@ class AdminController extends Controller implements HasMiddleware
 
         if ($request->hasFile('image_file')) {
             $file = $request->file('image_file');
-            $fileName = time() . '_slide_' . \Illuminate\Support\Str::slug($request->title) . '.' . $file->getClientOriginalExtension();
+            $fileName = time().'_slide_'.Str::slug($request->title).'.'.$file->getClientOriginalExtension();
             $file->storeAs('hero_slides', $fileName, 'public');
 
-            $storedPath = storage_path('app/public/hero_slides/' . $fileName);
+            $storedPath = storage_path('app/public/hero_slides/'.$fileName);
             $publicDir = public_path('storage/hero_slides');
-            if (!file_exists($publicDir)) {
+            if (! file_exists($publicDir)) {
                 @mkdir($publicDir, 0755, true);
             }
             if (file_exists($storedPath)) {
-                @copy($storedPath, $publicDir . '/' . $fileName);
+                @copy($storedPath, $publicDir.'/'.$fileName);
             }
-            $data['image_url'] = '/storage/hero_slides/' . $fileName;
+            $data['image_url'] = '/storage/hero_slides/'.$fileName;
         }
 
         if ($request->filled('secondary_image_url')) {
@@ -590,18 +597,18 @@ class AdminController extends Controller implements HasMiddleware
 
         if ($request->hasFile('secondary_image_file')) {
             $file = $request->file('secondary_image_file');
-            $fileName = time() . '_sec_slide_' . \Illuminate\Support\Str::slug($request->title) . '.' . $file->getClientOriginalExtension();
+            $fileName = time().'_sec_slide_'.Str::slug($request->title).'.'.$file->getClientOriginalExtension();
             $file->storeAs('hero_slides', $fileName, 'public');
 
-            $storedPath = storage_path('app/public/hero_slides/' . $fileName);
+            $storedPath = storage_path('app/public/hero_slides/'.$fileName);
             $publicDir = public_path('storage/hero_slides');
-            if (!file_exists($publicDir)) {
+            if (! file_exists($publicDir)) {
                 @mkdir($publicDir, 0755, true);
             }
             if (file_exists($storedPath)) {
-                @copy($storedPath, $publicDir . '/' . $fileName);
+                @copy($storedPath, $publicDir.'/'.$fileName);
             }
-            $data['secondary_image_url'] = '/storage/hero_slides/' . $fileName;
+            $data['secondary_image_url'] = '/storage/hero_slides/'.$fileName;
         }
 
         $slide->update($data);
@@ -615,7 +622,7 @@ class AdminController extends Controller implements HasMiddleware
     public function toggleHeroSlide(int $id)
     {
         $slide = HeroSlide::findOrFail($id);
-        $slide->is_active = !$slide->is_active;
+        $slide->is_active = ! $slide->is_active;
         $slide->save();
 
         return back()->with('success', 'স্লাইড স্ট্যাটাস সফলভাবে পরিবর্তন হয়েছে।');
@@ -658,8 +665,57 @@ class AdminController extends Controller implements HasMiddleware
             'topCampaigns' => Campaign::orderByDesc('supporters_count')->take(10)->get(),
         ];
 
+        $visitorStats = [
+            'todayVisitors' => 0,
+            'yesterdayVisitors' => 0,
+            'last7DaysVisitors' => 0,
+            'last30DaysVisitors' => 0,
+            'totalUniqueVisitors' => 0,
+            'totalPageViews' => 0,
+            'mobileVisitors' => 0,
+            'desktopVisitors' => 0,
+            'topPages' => [],
+            'dailyTrend' => [],
+        ];
+
+        if (Schema::hasTable('site_visits')) {
+            $today = now()->toDateString();
+            $yesterday = now()->subDay()->toDateString();
+            $last7Days = now()->subDays(6)->toDateString();
+            $last30Days = now()->subDays(29)->toDateString();
+            $last14Days = now()->subDays(13)->toDateString();
+
+            $visitorStats['todayVisitors'] = SiteVisit::where('visit_date', $today)->distinct('visitor_hash')->count('visitor_hash');
+            $visitorStats['yesterdayVisitors'] = SiteVisit::where('visit_date', $yesterday)->distinct('visitor_hash')->count('visitor_hash');
+            $visitorStats['last7DaysVisitors'] = SiteVisit::where('visit_date', '>=', $last7Days)->distinct('visitor_hash')->count('visitor_hash');
+            $visitorStats['last30DaysVisitors'] = SiteVisit::where('visit_date', '>=', $last30Days)->distinct('visitor_hash')->count('visitor_hash');
+            $visitorStats['totalUniqueVisitors'] = SiteVisit::distinct('visitor_hash')->count('visitor_hash');
+            $visitorStats['totalPageViews'] = (int) SiteVisit::sum('hits');
+            $visitorStats['mobileVisitors'] = SiteVisit::where('visit_date', '>=', $last30Days)->where('device_type', 'mobile')->distinct('visitor_hash')->count('visitor_hash');
+            $visitorStats['desktopVisitors'] = SiteVisit::where('visit_date', '>=', $last30Days)->where('device_type', 'desktop')->distinct('visitor_hash')->count('visitor_hash');
+
+            $visitorStats['topPages'] = SiteVisit::where('visit_date', '>=', $last30Days)
+                ->selectRaw('path, SUM(hits) as views, COUNT(DISTINCT visitor_hash) as unique_visitors')
+                ->groupBy('path')
+                ->orderByDesc('views')
+                ->take(8)
+                ->get();
+
+            $visitorStats['dailyTrend'] = SiteVisit::where('visit_date', '>=', $last14Days)
+                ->selectRaw('visit_date, COUNT(DISTINCT visitor_hash) as visitors, SUM(hits) as views')
+                ->groupBy('visit_date')
+                ->orderBy('visit_date')
+                ->get()
+                ->map(fn ($row) => [
+                    'date' => Carbon::parse($row->visit_date)->format('M d'),
+                    'visitors' => (int) $row->visitors,
+                    'views' => (int) $row->views,
+                ]);
+        }
+
         return Inertia::render('Admin/Analytics', [
             'stats' => $stats,
+            'visitorStats' => $visitorStats,
         ]);
     }
 }

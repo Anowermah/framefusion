@@ -21,13 +21,13 @@ Route::get('/trending', [CampaignController::class, 'trending'])->name('campaign
 Route::get('/categories', [CampaignController::class, 'categories'])->name('campaigns.categories');
 Route::get('/how-it-works', [StaticPageController::class, 'howItWorks'])->name('how-it-works');
 Route::get('/ai-studio', [AiStudioController::class, 'index'])->name('ai.studio');
-Route::post('/api/ai/search', [AiStudioController::class, 'search'])->name('api.ai.search');
-Route::post('/api/ai/chat', [AiStudioController::class, 'chat'])->name('api.ai.chat');
+Route::post('/api/ai/search', [AiStudioController::class, 'search'])->name('api.ai.search')->middleware('throttle:60,1');
+Route::post('/api/ai/chat', [AiStudioController::class, 'chat'])->name('api.ai.chat')->middleware('throttle:60,1');
 
 // Standalone AI Background Remover Tool & Studio
 Route::get('/remove-bg', [BackgroundRemoverController::class, 'index'])->name('tools.bg-remover');
 Route::get('/tools/bg-remover', fn () => redirect()->route('tools.bg-remover'));
-Route::get('/api/tools/frames-search', [BackgroundRemoverController::class, 'searchFrames'])->name('api.tools.frames-search');
+Route::get('/api/tools/frames-search', [BackgroundRemoverController::class, 'searchFrames'])->name('api.tools.frames-search')->middleware('throttle:60,1');
 
 // Campaign Details & Interactive Photo Editor
 Route::get('/campaigns/create', [CampaignController::class, 'create'])->name('campaigns.create');
@@ -174,8 +174,8 @@ Route::options('/storage/{path}', function () {
 
 // Campaign Actions (Guest & User)
 Route::get('/campaigns/{id}/supporters', [CampaignController::class, 'getSupporters'])->name('campaigns.supporters.list');
-Route::post('/campaigns/{id}/generate', [CampaignController::class, 'generate'])->name('campaigns.generate');
-Route::post('/campaigns/{id}/supporters/{supporterId}/like', [CampaignController::class, 'likeSupporter'])->name('campaigns.supporters.like');
+Route::post('/campaigns/{id}/generate', [CampaignController::class, 'generate'])->name('campaigns.generate')->middleware('throttle:60,1');
+Route::post('/campaigns/{id}/supporters/{supporterId}/like', [CampaignController::class, 'likeSupporter'])->name('campaigns.supporters.like')->middleware('throttle:60,1');
 Route::post('/campaigns/{id}/supporters/{supporterId}/status', [CampaignController::class, 'updateSupporterStatus'])->name('campaigns.supporters.status')->middleware('auth');
 Route::delete('/campaigns/{id}/supporters/{supporterId}', [CampaignController::class, 'deleteSupporter'])->name('campaigns.supporters.delete')->middleware('auth');
 Route::post('/campaigns/{id}/save', [CampaignController::class, 'toggleSave'])->name('campaigns.save');

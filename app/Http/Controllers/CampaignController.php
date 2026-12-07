@@ -115,6 +115,9 @@ class CampaignController extends Controller
             $with[] = 'primaryFrame';
             $with[] = 'frames';
         }
+        if (Schema::hasTable('campaign_types')) {
+            $with[] = 'campaignType';
+        }
         if (Schema::hasTable('gallery_posts')) {
             $with[] = 'galleryPosts.user';
             if (Schema::hasTable('comments')) {
@@ -214,7 +217,11 @@ class CampaignController extends Controller
      */
     public function editor(string $slug)
     {
-        $campaign = Campaign::with(['creator', 'category', 'primaryFrame', 'frames'])
+        $with = ['creator', 'category', 'primaryFrame', 'frames'];
+        if (Schema::hasTable('campaign_types')) {
+            $with[] = 'campaignType';
+        }
+        $campaign = Campaign::with($with)
             ->where('slug', $slug)
             ->firstOrFail();
 

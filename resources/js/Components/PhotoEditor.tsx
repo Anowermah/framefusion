@@ -1184,8 +1184,25 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         }
 
         // 7. Canva-Style Dynamic Layout Fields Rendering
-        const dynamicFields = (campaign as any)?.layout_config?.fields;
-        if (Array.isArray(dynamicFields)) {
+        const rawConfigFields = Array.isArray((campaign as any)?.layout_config?.fields)
+            ? (campaign as any).layout_config.fields.filter((f: any) => f.enabled)
+            : [];
+        const rawTypeDefaults: string[] = Array.isArray((campaign as any)?.campaign_type?.default_fields)
+            ? (campaign as any).campaign_type.default_fields.filter((df: string) => df !== 'photo')
+            : [];
+        const dynamicFields = rawConfigFields.length > 0
+            ? rawConfigFields
+            : rawTypeDefaults.map((df: string, idx: number) => ({
+                id: df,
+                enabled: true,
+                x: 50,
+                y: Math.min(92, 72 + idx * 8),
+                fontSize: 34,
+                color: '#FFFFFF',
+                align: 'center',
+            }));
+
+        if (dynamicFields.length > 0) {
             const canvasW = targetCanvas.width;
             const canvasH = targetCanvas.height;
             const scaleFactor = canvasW / 1080;
@@ -1663,16 +1680,37 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                     {/* LEFT SIDEBAR: Adjustments and controls (On mobile: order-2, below canvas) */}
                     <div className="order-2 lg:order-1 lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5 space-y-5 w-full">
                         {/* Canva-Style Dynamic Campaign Fields */}
-                        {Array.isArray((campaign as any)?.layout_config?.fields) && (campaign as any).layout_config.fields.some((f: any) => f.enabled) && (
-                            <div className="p-3.5 rounded-2xl bg-gradient-to-br from-purple-50/80 to-indigo-50/70 border border-purple-200/80 space-y-2.5">
-                                <div className="text-xs font-extrabold text-purple-950 flex items-center gap-1.5">
-                                    <Type className="w-3.5 h-3.5 text-purple-600" />
-                                    <span>{language === 'bn' ? 'আপনার তথ্য দিন (লাইভ প্রিভিউ)' : 'Your Info (Live Preview)'}</span>
-                                </div>
-                                <div className="space-y-2">
-                                    {(campaign as any).layout_config.fields
-                                        .filter((f: any) => f.enabled)
-                                        .map((f: any) => (
+                        {(() => {
+                            const configFields = Array.isArray((campaign as any)?.layout_config?.fields)
+                                ? (campaign as any).layout_config.fields.filter((f: any) => f.enabled)
+                                : [];
+                            const typeDefaults: string[] = Array.isArray((campaign as any)?.campaign_type?.default_fields)
+                                ? (campaign as any).campaign_type.default_fields.filter((df: string) => df !== 'photo')
+                                : [];
+                            const effectiveFields = configFields.length > 0
+                                ? configFields
+                                : typeDefaults.map((df: string, idx: number) => ({
+                                    id: df,
+                                    label: df,
+                                    labelBn: df,
+                                    enabled: true,
+                                    x: 50,
+                                    y: Math.min(92, 72 + idx * 8),
+                                    fontSize: 34,
+                                    color: '#FFFFFF',
+                                    align: 'center',
+                                }));
+
+                            if (effectiveFields.length === 0) return null;
+
+                            return (
+                                <div className="p-3.5 rounded-2xl bg-gradient-to-br from-purple-50/80 to-indigo-50/70 border border-purple-200/80 space-y-2.5">
+                                    <div className="text-xs font-extrabold text-purple-950 flex items-center gap-1.5">
+                                        <Type className="w-3.5 h-3.5 text-purple-600" />
+                                        <span>{language === 'bn' ? 'আপনার তথ্য দিন (লাইভ প্রিভিউ)' : 'Your Info (Live Preview)'}</span>
+                                    </div>
+                                    <div className="space-y-2">
+                                        {effectiveFields.map((f: any) => (
                                             <div key={f.id}>
                                                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
                                                     {language === 'bn' ? f.labelBn : f.label}
@@ -1691,9 +1729,10 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                                 />
                                             </div>
                                         ))}
+                                    </div>
                                 </div>
-                            </div>
-                        )}
+                            );
+                        })()}
 
                         {/* Tabs */}
                         <div className="flex p-1 bg-slate-100 rounded-xl text-xs font-semibold text-slate-600 gap-1 overflow-x-auto scrollbar-none [-webkit-overflow-scrolling:touch]">

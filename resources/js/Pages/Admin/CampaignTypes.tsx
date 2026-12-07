@@ -29,6 +29,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
     const [nameBn, setNameBn] = useState('');
     const [aspectRatio, setAspectRatio] = useState('1:1');
     const [defaultFields, setDefaultFields] = useState<string[]>(['photo', 'name']);
+    const [customFieldInput, setCustomFieldInput] = useState('');
     const [editingId, setEditingId] = useState<number | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -36,6 +37,15 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
         setDefaultFields((prev) =>
             prev.includes(fieldId) ? prev.filter((f) => f !== fieldId) : [...prev, fieldId]
         );
+    };
+
+    const handleAddCustomField = () => {
+        const trimmed = customFieldInput.trim();
+        if (!trimmed) return;
+        if (!defaultFields.includes(trimmed)) {
+            setDefaultFields((prev) => [...prev, trimmed]);
+        }
+        setCustomFieldInput('');
     };
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -188,6 +198,48 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                             </button>
                                         );
                                     })}
+                                    {defaultFields
+                                        .filter((f) => !AVAILABLE_FIELDS.some((af) => af.id === f))
+                                        .map((customF) => (
+                                            <div
+                                                key={customF}
+                                                className="w-full px-3 py-2 rounded-xl border bg-indigo-50 border-indigo-300 text-indigo-900 text-xs font-semibold flex items-center justify-between"
+                                            >
+                                                <span>{customF} (Custom)</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggleField(customF)}
+                                                    className="text-rose-500 hover:text-rose-700"
+                                                    title="Remove"
+                                                >
+                                                    <X className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
+                                        ))}
+                                </div>
+
+                                {/* Add Custom Field Input */}
+                                <div className="flex gap-2 pt-2">
+                                    <input
+                                        type="text"
+                                        value={customFieldInput}
+                                        onChange={(e) => setCustomFieldInput(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                handleAddCustomField();
+                                            }
+                                        }}
+                                        placeholder="ইচ্ছামতো ফিল্ড লিখুন (যেমন: মোবাইল, ব্লাড গ্রুপ)"
+                                        className="flex-1 rounded-xl border-slate-200 text-xs focus:ring-purple-500 focus:border-purple-500"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleAddCustomField}
+                                        className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0"
+                                    >
+                                        + যোগ করুন
+                                    </button>
                                 </div>
                             </div>
                         </div>

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Type, Sparkles, Check, Sliders } from 'lucide-react';
 
 export interface TextFieldConfig {
-    id: 'name' | 'designation' | 'organization' | 'slogan';
+    id: string;
     label: string;
     labelBn: string;
     enabled: boolean;
@@ -46,19 +46,65 @@ export default function DynamicLayoutBuilder({
     previewImageUrl,
 }: DynamicLayoutBuilderProps) {
     const [activeFieldId, setActiveFieldId] = useState<string>('name');
+    const [customFieldName, setCustomFieldName] = useState('');
 
     const handleTypeChange = (typeId: string) => {
         onSelectTypeId(typeId);
         const found = campaignTypes.find((t) => String(t.id) === typeId);
         if (found && found.default_fields) {
+            const builtInIds = layoutConfig.fields.map((f) => f.id);
+            const extraFields: TextFieldConfig[] = found.default_fields
+                .filter((df) => df !== 'photo' && !builtInIds.includes(df))
+                .map((df, idx) => ({
+                    id: df,
+                    label: df,
+                    labelBn: df,
+                    enabled: true,
+                    x: 50,
+                    y: Math.min(92, 65 + idx * 8),
+                    fontSize: 28,
+                    color: '#FFFFFF',
+                    align: 'center',
+                }));
+
             onChangeLayout({
                 enablePhoto: found.default_fields.includes('photo'),
-                fields: layoutConfig.fields.map((f) => ({
-                    ...f,
-                    enabled: found.default_fields.includes(f.id),
-                })),
+                fields: [
+                    ...layoutConfig.fields.map((f) => ({
+                        ...f,
+                        enabled: found.default_fields.includes(f.id),
+                    })),
+                    ...extraFields,
+                ],
             });
         }
+    };
+
+    const handleAddCustomField = () => {
+        const trimmed = customFieldName.trim();
+        if (!trimmed) return;
+        if (layoutConfig.fields.some((f) => f.id === trimmed)) {
+            setActiveFieldId(trimmed);
+            setCustomFieldName('');
+            return;
+        }
+        const newField: TextFieldConfig = {
+            id: trimmed,
+            label: trimmed,
+            labelBn: trimmed,
+            enabled: true,
+            x: 50,
+            y: 72,
+            fontSize: 30,
+            color: '#FFFFFF',
+            align: 'center',
+        };
+        onChangeLayout({
+            ...layoutConfig,
+            fields: [...layoutConfig.fields, newField],
+        });
+        setActiveFieldId(trimmed);
+        setCustomFieldName('');
     };
 
     const toggleField = (id: string) => {
@@ -146,6 +192,30 @@ export default function DynamicLayoutBuilder({
                             <span>{f.labelBn}</span>
                         </button>
                     ))}
+                </div>
+
+                {/* Add Custom Field on the fly */}
+                <div className="flex gap-2 pt-1">
+                    <input
+                        type="text"
+                        value={customFieldName}
+                        onChange={(e) => setCustomFieldName(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddCustomField();
+                            }
+                        }}
+                        placeholder="ইচ্ছামতো নতুন ফিল্ড লিখুন (যেমন: মোবাইল, ওয়ার্ড নং)"
+                        className="flex-1 rounded-xl border-slate-200 bg-white text-xs focus:ring-purple-500 focus:border-purple-500"
+                    />
+                    <button
+                        type="button"
+                        onClick={handleAddCustomField}
+                        className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0"
+                    >
+                        + যোগ করুন
+                    </button>
                 </div>
             </div>
 

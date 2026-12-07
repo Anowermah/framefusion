@@ -206,6 +206,82 @@ export default function CampaignWizard({ categories, campaignTypes = [] }: Campa
                         </p>
                     </div>
 
+                    {/* Admin-Defined Dynamic Campaign Types */}
+                    {campaignTypes.length > 0 && (
+                        <div className="p-4 rounded-2xl bg-gradient-to-br from-purple-50/80 to-indigo-50/70 border border-purple-200/80 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-extrabold text-purple-950 flex items-center gap-1.5">
+                                    <Sparkles className="w-4 h-4 text-purple-600" />
+                                    <span>{language === 'bn' ? 'কাস্টম ক্যাম্পেইনের ধরণ (Admin Templates)' : 'Custom Campaign Types'}</span>
+                                </span>
+                                <span className="text-[10px] font-bold text-purple-700 bg-white px-2 py-0.5 rounded-full border border-purple-200">
+                                    {campaignTypes.length}টি উপলব্ধ
+                                </span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                {campaignTypes.map((ct: any) => {
+                                    const isSelected = String(campaignTypeId) === String(ct.id);
+                                    return (
+                                        <button
+                                            key={ct.id}
+                                            type="button"
+                                            onClick={() => {
+                                                setCampaignTypeId(ct.id);
+                                                setCampaignType('frame');
+                                                const builtInIds = layoutConfig.fields.map((f) => f.id);
+                                                const defaultFields: string[] = ct.default_fields || ['photo', 'name'];
+                                                const extraFields = defaultFields
+                                                    .filter((df) => df !== 'photo' && !builtInIds.includes(df))
+                                                    .map((df, idx) => ({
+                                                        id: df,
+                                                        label: df,
+                                                        labelBn: df,
+                                                        enabled: true,
+                                                        x: 50,
+                                                        y: Math.min(92, 65 + idx * 8),
+                                                        fontSize: 28,
+                                                        color: '#FFFFFF',
+                                                        align: 'center' as const,
+                                                    }));
+                                                setLayoutConfig({
+                                                    enablePhoto: defaultFields.includes('photo'),
+                                                    fields: [
+                                                        ...layoutConfig.fields.map((f) => ({
+                                                            ...f,
+                                                            enabled: defaultFields.includes(f.id),
+                                                        })),
+                                                        ...extraFields,
+                                                    ],
+                                                });
+                                            }}
+                                            className={`p-3 rounded-2xl border-2 text-left transition-all ${
+                                                isSelected
+                                                    ? 'border-purple-600 bg-white shadow-sm ring-2 ring-purple-200'
+                                                    : 'border-purple-200/70 bg-white/70 hover:bg-white hover:border-purple-400'
+                                            }`}
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-xs font-extrabold text-slate-900 truncate">
+                                                    {ct.name_bn || ct.name}
+                                                </span>
+                                                <span className="text-[10px] font-bold bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded">
+                                                    {ct.aspect_ratio}
+                                                </span>
+                                            </div>
+                                            <div className="flex flex-wrap gap-1 mt-1.5">
+                                                {(ct.default_fields || []).slice(0, 4).map((f: string) => (
+                                                    <span key={f} className="text-[9px] font-semibold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">
+                                                        {f}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         {/* 1. Classic Frame */}
                         <div

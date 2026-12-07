@@ -161,6 +161,9 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const [bgGradStart, setBgGradStart] = useState('#1E3A8A');
     const [bgGradEnd, setBgGradEnd] = useState('#3B82F6');
 
+    // Canva-Style Dynamic Layout Field Values
+    const [dynamicFieldValues, setDynamicFieldValues] = useState<Record<string, string>>({});
+
     // Manual Eraser & Restore Touch-Up Brush States
     const [isBrushActive, setIsBrushActive] = useState(false);
     const [brushMode, setBrushMode] = useState<'erase' | 'restore'>('erase');
@@ -1179,6 +1182,35 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             ctx.fillText(watermarkText, wmX + (wmWidth / 2), wmY + (wmHeight / 2) + 1);
             ctx.restore();
         }
+
+        // 7. Canva-Style Dynamic Layout Fields Rendering
+        const dynamicFields = (campaign as any)?.layout_config?.fields;
+        if (Array.isArray(dynamicFields)) {
+            const canvasW = targetCanvas.width;
+            const canvasH = targetCanvas.height;
+            const scaleFactor = canvasW / 1080;
+
+            dynamicFields.forEach((field: any) => {
+                if (!field.enabled) return;
+                const textVal = dynamicFieldValues[field.id]?.trim();
+                if (!textVal) return;
+
+                ctx.save();
+                const fontSizePx = Math.max(12, Math.round((field.fontSize || 36) * scaleFactor));
+                ctx.font = `bold ${fontSizePx}px "Hind Siliguri", "Inter", sans-serif`;
+                ctx.fillStyle = field.color || '#FFFFFF';
+                ctx.textAlign = field.align || 'center';
+                ctx.textBaseline = 'middle';
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+                ctx.shadowBlur = 6 * scaleFactor;
+                ctx.shadowOffsetY = 2 * scaleFactor;
+
+                const posX = ((field.x ?? 50) / 100) * canvasW;
+                const posY = ((field.y ?? 85) / 100) * canvasH;
+                ctx.fillText(textVal, posX, posY);
+                ctx.restore();
+            });
+        }
     }, [
         userImage, frameImage, zoom, position, rotation, brightness, contrast, 
         saturation, grayscale, sepia, aspectRatio, t,
@@ -1189,7 +1221,8 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         eventDate, eventTime, eventVenue, eventTopic, speakerTitle, speakerName,
         effectiveSlots,
         isBgRemoved, bgMode, bgColor, bgGradStart, bgGradEnd, originalUserImage,
-        processedCutout
+        processedCutout,
+        dynamicFieldValues
     ]);
 
     // Re-render display canvas whenever adjustments change
@@ -1629,6 +1662,39 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
                     {/* LEFT SIDEBAR: Adjustments and controls (On mobile: order-2, below canvas) */}
                     <div className="order-2 lg:order-1 lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5 space-y-5 w-full">
+                        {/* Canva-Style Dynamic Campaign Fields */}
+                        {Array.isArray((campaign as any)?.layout_config?.fields) && (campaign as any).layout_config.fields.some((f: any) => f.enabled) && (
+                            <div className="p-3.5 rounded-2xl bg-gradient-to-br from-purple-50/80 to-indigo-50/70 border border-purple-200/80 space-y-2.5">
+                                <div className="text-xs font-extrabold text-purple-950 flex items-center gap-1.5">
+                                    <Type className="w-3.5 h-3.5 text-purple-600" />
+                                    <span>{language === 'bn' ? 'আপনার তথ্য দিন (লাইভ প্রিভিউ)' : 'Your Info (Live Preview)'}</span>
+                                </div>
+                                <div className="space-y-2">
+                                    {(campaign as any).layout_config.fields
+                                        .filter((f: any) => f.enabled)
+                                        .map((f: any) => (
+                                            <div key={f.id}>
+                                                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                                    {language === 'bn' ? f.labelBn : f.label}
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={dynamicFieldValues[f.id] || ''}
+                                                    onChange={(e) =>
+                                                        setDynamicFieldValues((prev) => ({
+                                                            ...prev,
+                                                            [f.id]: e.target.value,
+                                                        }))
+                                                    }
+                                                    placeholder={language === 'bn' ? `${f.labelBn} লিখুন...` : `Enter ${f.label}...`}
+                                                    className="w-full rounded-xl border-purple-200 bg-white text-xs focus:ring-purple-500 focus:border-purple-500"
+                                                />
+                                            </div>
+                                        ))}
+                                </div>
+                            </div>
+                        )}
+
                         {/* Tabs */}
                         <div className="flex p-1 bg-slate-100 rounded-xl text-xs font-semibold text-slate-600 gap-1 overflow-x-auto scrollbar-none [-webkit-overflow-scrolling:touch]">
                             {isEventNotice ? (

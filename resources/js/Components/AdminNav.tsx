@@ -3,7 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { 
     LayoutDashboard, Users, Layers, Grid, 
     ShieldAlert, Settings, BarChart3, ExternalLink,
-    Megaphone
+    Megaphone, Wand2
 } from 'lucide-react';
 
 export default function AdminNav() {
@@ -14,6 +14,7 @@ export default function AdminNav() {
         { href: '/admin/users', label: 'Users', icon: Users },
         { href: '/admin/campaigns', label: 'Campaigns', icon: Layers },
         { href: '/admin/categories', label: 'Categories', icon: Grid },
+        { href: '/admin/campaign-types', label: 'Campaign Types', icon: Wand2 },
         { href: '/admin/advertisements', label: 'বিজ্ঞাপন (Ads)', icon: Megaphone },
         { href: '/admin/reports', label: 'Reports', icon: ShieldAlert },
         { href: '/admin/settings', label: 'Settings', icon: Settings },

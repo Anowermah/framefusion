@@ -228,6 +228,11 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::put('/categories/{id}', [AdminController::class, 'updateCategory'])->name('admin.categories.update');
     Route::delete('/categories/{id}', [AdminController::class, 'destroyCategory'])->name('admin.categories.destroy');
 
+    Route::get('/campaign-types', [AdminController::class, 'campaignTypes'])->name('admin.campaign-types');
+    Route::post('/campaign-types', [AdminController::class, 'storeCampaignType'])->name('admin.campaign-types.store');
+    Route::put('/campaign-types/{id}', [AdminController::class, 'updateCampaignType'])->name('admin.campaign-types.update');
+    Route::delete('/campaign-types/{id}', [AdminController::class, 'destroyCampaignType'])->name('admin.campaign-types.destroy');
+
     Route::get('/reports', [AdminController::class, 'reports'])->name('admin.reports');
     Route::post('/reports/{id}/status', [AdminController::class, 'updateReportStatus'])->name('admin.reports.status');
 

@@ -7,6 +7,7 @@ import {
     Sparkles, AlertCircle, Info, Type, Gift, Award, Calendar
 } from 'lucide-react';
 import SlotConfigurator, { DEFAULT_SLOTS_CONFIG, SlotsConfig } from './SlotConfigurator';
+import DynamicLayoutBuilder, { DEFAULT_LAYOUT_CONFIG, LayoutConfig } from './DynamicLayoutBuilder';
 
 interface CategoryItem {
     id: number;
@@ -17,9 +18,10 @@ interface CategoryItem {
 
 interface CampaignWizardProps {
     categories: CategoryItem[];
+    campaignTypes?: any[];
 }
 
-export default function CampaignWizard({ categories }: CampaignWizardProps) {
+export default function CampaignWizard({ categories, campaignTypes = [] }: CampaignWizardProps) {
     const { language, t } = useLanguage();
     const [step, setStep] = useState(1);
 
@@ -47,6 +49,8 @@ export default function CampaignWizard({ categories }: CampaignWizardProps) {
     const [aspectRatio, setAspectRatio] = useState<'1:1' | '4:5' | '9:16'>('1:1');
     const [defaultZoom, setDefaultZoom] = useState(1);
     const [slotsConfig, setSlotsConfig] = useState<SlotsConfig>(DEFAULT_SLOTS_CONFIG);
+    const [campaignTypeId, setCampaignTypeId] = useState<number | string>('');
+    const [layoutConfig, setLayoutConfig] = useState<LayoutConfig>(DEFAULT_LAYOUT_CONFIG);
 
     // Submission & Errors
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -122,6 +126,10 @@ export default function CampaignWizard({ categories }: CampaignWizardProps) {
         formData.append('default_zoom', String(defaultZoom));
         if (campaignType === 'event_notice') {
             formData.append('slots_config', JSON.stringify(slotsConfig));
+            if (campaignTypeId) {
+                formData.append('campaign_type_id', String(campaignTypeId));
+            }
+            formData.append('layout_config', JSON.stringify(layoutConfig));
         }
 
         router.post('/campaigns', formData, {
@@ -752,6 +760,17 @@ export default function CampaignWizard({ categories }: CampaignWizardProps) {
                                 />
                             </div>
                         )}
+
+                        <div className="pt-6 border-t border-gray-100">
+                            <DynamicLayoutBuilder
+                                campaignTypes={campaignTypes}
+                                selectedTypeId={campaignTypeId}
+                                onSelectTypeId={setCampaignTypeId}
+                                layoutConfig={layoutConfig}
+                                onChangeLayout={setLayoutConfig}
+                                previewImageUrl={framePreviewUrl}
+                            />
+                        </div>
                     </div>
                 </div>
             )}

@@ -5,13 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Campaign;
 use App\Models\CampaignFrame;
 use App\Models\CampaignSupporter;
+use App\Models\CampaignType;
 use App\Models\Category;
 use App\Models\GeneratedPhoto;
-use App\Models\GalleryPost;
 use App\Models\Report;
 use App\Models\SavedCampaign;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -32,13 +33,13 @@ class CampaignController extends Controller
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('title', 'like', "%{$search}%")
-                  ->orWhere('title_bn', 'like', "%{$search}%")
-                  ->orWhere('description', 'like', "%{$search}%")
-                  ->orWhere('tags', 'like', "%{$search}%")
-                  ->orWhereHas('creator', function ($cq) use ($search) {
-                      $cq->where('name', 'like', "%{$search}%")
-                         ->orWhere('username', 'like', "%{$search}%");
-                  });
+                    ->orWhere('title_bn', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%")
+                    ->orWhere('tags', 'like', "%{$search}%")
+                    ->orWhereHas('creator', function ($cq) use ($search) {
+                        $cq->where('name', 'like', "%{$search}%")
+                            ->orWhere('username', 'like', "%{$search}%");
+                    });
             });
         }
 
@@ -152,9 +153,9 @@ class CampaignController extends Controller
                 ->where('photo_url', '!=', '')
                 ->where(function ($q) {
                     $q->where('status', 'published')
-                      ->orWhere('status', 'instant')
-                      ->orWhereNull('status')
-                      ->orWhere('status', '');
+                        ->orWhere('status', 'instant')
+                        ->orWhereNull('status')
+                        ->orWhere('status', '');
                 })
                 ->latest()
                 ->take(30)
@@ -192,7 +193,7 @@ class CampaignController extends Controller
         }
 
         $ogImageUrl = route('campaigns.og-image', $campaign->slug);
-        $directFrameUrl = !empty($campaign->frame_url) ? url($campaign->frame_url) : (!empty($campaign->thumbnail_url) ? url($campaign->thumbnail_url) : null);
+        $directFrameUrl = ! empty($campaign->frame_url) ? url($campaign->frame_url) : (! empty($campaign->thumbnail_url) ? url($campaign->thumbnail_url) : null);
 
         return Inertia::render('Campaigns/Show', [
             'campaign' => array_merge($campaign->toArray(), [
@@ -228,16 +229,16 @@ class CampaignController extends Controller
     public function ogImage(string $slug)
     {
         $campaign = Campaign::with('category')->where('slug', $slug)->first();
-        if (!$campaign) {
+        if (! $campaign) {
             return redirect(asset('/apple-touch-icon.png'));
         }
 
         // Cache directory
         $cacheDir = storage_path('app/public/og-cache');
-        if (!file_exists($cacheDir)) {
+        if (! file_exists($cacheDir)) {
             @mkdir($cacheDir, 0755, true);
         }
-        $cacheFile = $cacheDir . '/' . $campaign->slug . '.png';
+        $cacheFile = $cacheDir.'/'.$campaign->slug.'.png';
 
         // Serve cached version if fresh
         $lastModified = $campaign->updated_at ? $campaign->updated_at->timestamp : 0;
@@ -250,19 +251,19 @@ class CampaignController extends Controller
 
         // Locate frame file
         $framePath = null;
-        if (!empty($campaign->frame_url)) {
+        if (! empty($campaign->frame_url)) {
             $cleaned = ltrim(str_replace('/storage/', '', $campaign->frame_url), '/');
-            if (file_exists(storage_path('app/public/' . $cleaned))) {
-                $framePath = storage_path('app/public/' . $cleaned);
+            if (file_exists(storage_path('app/public/'.$cleaned))) {
+                $framePath = storage_path('app/public/'.$cleaned);
             } elseif (file_exists(public_path($campaign->frame_url))) {
                 $framePath = public_path($campaign->frame_url);
             }
         }
 
-        if (!$framePath && !empty($campaign->thumbnail_url)) {
+        if (! $framePath && ! empty($campaign->thumbnail_url)) {
             $cleaned = ltrim(str_replace('/storage/', '', $campaign->thumbnail_url), '/');
-            if (file_exists(storage_path('app/public/' . $cleaned))) {
-                $framePath = storage_path('app/public/' . $cleaned);
+            if (file_exists(storage_path('app/public/'.$cleaned))) {
+                $framePath = storage_path('app/public/'.$cleaned);
             } elseif (file_exists(public_path($campaign->thumbnail_url))) {
                 $framePath = public_path($campaign->thumbnail_url);
             }
@@ -298,8 +299,8 @@ class CampaignController extends Controller
 
                 // Avatar silhouette placeholder behind the frame's transparent center
                 $avatarGray = imagecolorallocate($img, 226, 232, 240);
-                $centerX = $targetX + (int)($targetSize / 2);
-                $centerY = $targetY + (int)($targetSize / 2);
+                $centerX = $targetX + (int) ($targetSize / 2);
+                $centerY = $targetY + (int) ($targetSize / 2);
                 imagefilledellipse($img, $centerX, $centerY - 30, 140, 140, $avatarGray);
                 imagefilledellipse($img, $centerX, $centerY + 120, 260, 170, $avatarGray);
 
@@ -344,12 +345,12 @@ class CampaignController extends Controller
 
                     $ctaTitle = imagecolorallocate($img, 31, 41, 55);
                     $ctaAction = imagecolorallocate($img, 99, 91, 255);
-                    imagestring($img, 5, 650, $ctaY + 22, "Add your photo into this frame!", $ctaTitle);
-                    imagestring($img, 4, 650, $ctaY + 54, "100% Free - Instant 1-Click Twibbon Creator", $ctaAction);
-                    imagestring($img, 3, 650, $ctaY + 84, "Join thousands supporting this campaign.", $subtextColor);
+                    imagestring($img, 5, 650, $ctaY + 22, 'Add your photo into this frame!', $ctaTitle);
+                    imagestring($img, 4, 650, $ctaY + 54, '100% Free - Instant 1-Click Twibbon Creator', $ctaAction);
+                    imagestring($img, 3, 650, $ctaY + 84, 'Join thousands supporting this campaign.', $subtextColor);
 
                     // Footer branding
-                    imagestring($img, 4, 630, 545, "Powered by " . $siteName . " | Twibbon & Photo Campaign Platform", $subtextColor);
+                    imagestring($img, 4, 630, 545, 'Powered by '.$siteName.' | Twibbon & Photo Campaign Platform', $subtextColor);
 
                     // Save to cache
                     imagepng($img, $cacheFile, 8);
@@ -383,7 +384,7 @@ class CampaignController extends Controller
     {
         CampaignSupporter::ensureTableExists();
 
-        if (!Schema::hasTable('campaign_supporters')) {
+        if (! Schema::hasTable('campaign_supporters')) {
             return response()->json(['success' => true, 'supporters' => []]);
         }
 
@@ -392,9 +393,9 @@ class CampaignController extends Controller
             ->where('photo_url', '!=', '')
             ->where(function ($q) {
                 $q->where('status', 'published')
-                  ->orWhere('status', 'instant')
-                  ->orWhereNull('status')
-                  ->orWhere('status', '');
+                    ->orWhere('status', 'instant')
+                    ->orWhereNull('status')
+                    ->orWhere('status', '');
             })
             ->latest()
             ->take(30)
@@ -441,27 +442,30 @@ class CampaignController extends Controller
             $shareToShowcase = $request->boolean('share_to_showcase', true);
 
             // Ensure campaign_supporters table and columns exist (web requests only)
-            if (!app()->runningInConsole() && !app()->environment('testing') && Schema::hasTable('campaign_supporters')) {
-                if (!Schema::hasColumn('campaign_supporters', 'photo_url')) {
+            if (! app()->runningInConsole() && ! app()->environment('testing') && Schema::hasTable('campaign_supporters')) {
+                if (! Schema::hasColumn('campaign_supporters', 'photo_url')) {
                     try {
                         Schema::table('campaign_supporters', function (Blueprint $table) {
                             $table->string('photo_url', 500)->nullable();
                         });
-                    } catch (\Throwable $e) {}
+                    } catch (\Throwable $e) {
+                    }
                 }
-                if (!Schema::hasColumn('campaign_supporters', 'status')) {
+                if (! Schema::hasColumn('campaign_supporters', 'status')) {
                     try {
                         Schema::table('campaign_supporters', function (Blueprint $table) {
                             $table->string('status', 50)->default('published')->index();
                         });
-                    } catch (\Throwable $e) {}
+                    } catch (\Throwable $e) {
+                    }
                 }
-                if (!Schema::hasColumn('campaign_supporters', 'likes_count')) {
+                if (! Schema::hasColumn('campaign_supporters', 'likes_count')) {
                     try {
                         Schema::table('campaign_supporters', function (Blueprint $table) {
                             $table->integer('likes_count')->default(0);
                         });
-                    } catch (\Throwable $e) {}
+                    } catch (\Throwable $e) {
+                    }
                 }
             }
 
@@ -469,10 +473,10 @@ class CampaignController extends Controller
                 $pubDir = public_path('storage/supporters');
                 $storageDir = storage_path('app/public/supporters');
 
-                if (!is_dir($pubDir)) {
+                if (! is_dir($pubDir)) {
                     @mkdir($pubDir, 0777, true);
                 }
-                if (!is_dir($storageDir)) {
+                if (! is_dir($storageDir)) {
                     @mkdir($storageDir, 0777, true);
                 }
 
@@ -481,25 +485,25 @@ class CampaignController extends Controller
                     try {
                         $file = $request->file('framed_photo');
                         $ext = strtolower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'jpg');
-                        if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp'])) {
+                        if (! in_array($ext, ['png', 'jpg', 'jpeg', 'webp'])) {
                             $ext = 'jpg';
                         }
-                        $filename = time() . '_' . uniqid() . '.' . $ext;
+                        $filename = time().'_'.uniqid().'.'.$ext;
 
                         $file->storeAs('supporters', $filename, 'public');
 
-                        $storedPath = storage_path('app/public/supporters/' . $filename);
+                        $storedPath = storage_path('app/public/supporters/'.$filename);
                         if (file_exists($storedPath)) {
-                            @copy($storedPath, $pubDir . '/' . $filename);
+                            @copy($storedPath, $pubDir.'/'.$filename);
                         }
-                        $photoUrl = '/storage/supporters/' . $filename;
+                        $photoUrl = '/storage/supporters/'.$filename;
                     } catch (\Throwable $uploadErr) {
-                        \Illuminate\Support\Facades\Log::warning('Supporter file upload error: ' . $uploadErr->getMessage());
+                        Log::warning('Supporter file upload error: '.$uploadErr->getMessage());
                     }
                 }
 
                 // 2. Fallback to base64 string if file upload didn't produce photoUrl
-                if (!$photoUrl && $request->filled('framed_photo_base64')) {
+                if (! $photoUrl && $request->filled('framed_photo_base64')) {
                     try {
                         $base64 = $request->input('framed_photo_base64');
                         $ext = 'jpg';
@@ -511,19 +515,19 @@ class CampaignController extends Controller
                             }
                             $data = $bodyData;
                         }
-                        if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp'])) {
+                        if (! in_array($ext, ['png', 'jpg', 'jpeg', 'webp'])) {
                             $ext = 'jpg';
                         }
                         $data = str_replace(' ', '+', $data);
                         $decoded = base64_decode($data);
                         if ($decoded) {
-                            $filename = time() . '_' . uniqid() . '.' . $ext;
-                            @file_put_contents($pubDir . '/' . $filename, $decoded);
-                            @file_put_contents($storageDir . '/' . $filename, $decoded);
-                            $photoUrl = '/storage/supporters/' . $filename;
+                            $filename = time().'_'.uniqid().'.'.$ext;
+                            @file_put_contents($pubDir.'/'.$filename, $decoded);
+                            @file_put_contents($storageDir.'/'.$filename, $decoded);
+                            $photoUrl = '/storage/supporters/'.$filename;
                         }
                     } catch (\Throwable $b64Err) {
-                        \Illuminate\Support\Facades\Log::warning('Supporter base64 upload error: ' . $b64Err->getMessage());
+                        Log::warning('Supporter base64 upload error: '.$b64Err->getMessage());
                     }
                 }
             }
@@ -562,7 +566,7 @@ class CampaignController extends Controller
                 'success' => true,
                 'supporters_count' => $campaign->supporters_count,
                 'showcase_status' => $photoUrl ? $finalStatus : 'no_photo',
-                'has_photo' => !empty($photoUrl),
+                'has_photo' => ! empty($photoUrl),
                 'photo_url' => $photoUrl,
                 'supporter' => $supporter ? [
                     'id' => $supporter->id,
@@ -575,7 +579,7 @@ class CampaignController extends Controller
                 'message' => $message,
             ]);
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('Campaign generate endpoint error: ' . $e->getMessage());
+            Log::error('Campaign generate endpoint error: '.$e->getMessage());
 
             return response()->json([
                 'success' => true,
@@ -591,7 +595,7 @@ class CampaignController extends Controller
      */
     public function likeSupporter(Request $request, int $id, int $supporterId)
     {
-        if (!Schema::hasTable('campaign_supporters')) {
+        if (! Schema::hasTable('campaign_supporters')) {
             return response()->json(['success' => false, 'message' => 'Table not found']);
         }
 
@@ -612,7 +616,7 @@ class CampaignController extends Controller
         $campaign = Campaign::findOrFail($id);
         $isAuthorized = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->role === 'admin');
 
-        if (!$isAuthorized) {
+        if (! $isAuthorized) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
 
@@ -638,17 +642,17 @@ class CampaignController extends Controller
         $campaign = Campaign::findOrFail($id);
         $isAuthorized = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->role === 'admin');
 
-        if (!$isAuthorized) {
+        if (! $isAuthorized) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
 
         $supporter = CampaignSupporter::where('campaign_id', $id)->findOrFail($supporterId);
-        
+
         // Remove image file if stored locally
         if ($supporter->photo_url && str_starts_with($supporter->photo_url, '/storage/supporters/')) {
             $filename = basename($supporter->photo_url);
-            @unlink(public_path('storage/supporters/' . $filename));
-            @unlink(storage_path('app/public/supporters/' . $filename));
+            @unlink(public_path('storage/supporters/'.$filename));
+            @unlink(storage_path('app/public/supporters/'.$filename));
         }
 
         $supporter->delete();
@@ -665,11 +669,11 @@ class CampaignController extends Controller
     public function toggleSave(int $id)
     {
         $user = Auth::user();
-        if (!$user) {
+        if (! $user) {
             return response()->json(['error' => 'Unauthorized'], 401);
         }
 
-        if (!Schema::hasTable('saved_campaigns')) {
+        if (! Schema::hasTable('saved_campaigns')) {
             return response()->json(['saved' => false]);
         }
 
@@ -679,6 +683,7 @@ class CampaignController extends Controller
 
         if ($existing) {
             $existing->delete();
+
             return response()->json(['saved' => false]);
         }
 
@@ -696,8 +701,13 @@ class CampaignController extends Controller
     public function create()
     {
         $categories = Category::orderBy('order')->get();
+        $campaignTypes = Schema::hasTable('campaign_types')
+            ? CampaignType::where('is_active', true)->orderBy('id')->get()
+            : [];
+
         return Inertia::render('Campaigns/Create', [
             'categories' => $categories,
+            'campaignTypes' => $campaignTypes,
         ]);
     }
 
@@ -729,25 +739,25 @@ class CampaignController extends Controller
 
         // Upload frame image
         $file = $request->file('frame_file');
-        $fileName = time() . '_' . Str::slug($request->title) . '.' . $file->getClientOriginalExtension();
+        $fileName = time().'_'.Str::slug($request->title).'.'.$file->getClientOriginalExtension();
         $file->storeAs('frames', $fileName, 'public');
 
         // Dual storage assurance for shared hosting / cPanel environments
-        $storedAppPath = storage_path('app/public/frames/' . $fileName);
+        $storedAppPath = storage_path('app/public/frames/'.$fileName);
         if (file_exists($storedAppPath)) {
             @chmod($storedAppPath, 0644);
         }
 
         $publicFramesDir = public_path('storage/frames');
-        if (!file_exists($publicFramesDir)) {
+        if (! file_exists($publicFramesDir)) {
             @mkdir($publicFramesDir, 0755, true);
         }
-        if (file_exists($storedAppPath) && !file_exists($publicFramesDir . '/' . $fileName)) {
-            @copy($storedAppPath, $publicFramesDir . '/' . $fileName);
-            @chmod($publicFramesDir . '/' . $fileName, 0644);
+        if (file_exists($storedAppPath) && ! file_exists($publicFramesDir.'/'.$fileName)) {
+            @copy($storedAppPath, $publicFramesDir.'/'.$fileName);
+            @chmod($publicFramesDir.'/'.$fileName, 0644);
         }
 
-        $frameUrl = '/storage/frames/' . $fileName;
+        $frameUrl = '/storage/frames/'.$fileName;
 
         $campaignData = [
             'creator_id' => Auth::id(),
@@ -792,6 +802,13 @@ class CampaignController extends Controller
                 $campaignData['slots_config'] = $slotsConfig;
             }
         }
+        if ($request->filled('campaign_type_id') && Schema::hasColumn('campaigns', 'campaign_type_id')) {
+            $campaignData['campaign_type_id'] = (int) $request->input('campaign_type_id');
+        }
+        if ($request->filled('layout_config') && Schema::hasColumn('campaigns', 'layout_config')) {
+            $rawLayout = $request->input('layout_config');
+            $campaignData['layout_config'] = is_string($rawLayout) ? json_decode($rawLayout, true) : $rawLayout;
+        }
 
         $campaign = Campaign::create($campaignData);
 
@@ -813,21 +830,21 @@ class CampaignController extends Controller
             $uploadedExtras = array_slice($request->file('extra_frames'), 0, max(0, $maxExtra));
             foreach ($uploadedExtras as $idx => $extraFile) {
                 if ($extraFile && $extraFile->isValid()) {
-                    $extraName = time() . '_' . ($idx + 2) . '_' . Str::slug($request->title) . '.' . $extraFile->getClientOriginalExtension();
+                    $extraName = time().'_'.($idx + 2).'_'.Str::slug($request->title).'.'.$extraFile->getClientOriginalExtension();
                     $extraFile->storeAs('frames', $extraName, 'public');
 
-                    $storedExtraPath = storage_path('app/public/frames/' . $extraName);
+                    $storedExtraPath = storage_path('app/public/frames/'.$extraName);
                     if (file_exists($storedExtraPath)) {
                         @chmod($storedExtraPath, 0644);
-                        if (!file_exists($publicFramesDir . '/' . $extraName)) {
-                            @copy($storedExtraPath, $publicFramesDir . '/' . $extraName);
-                            @chmod($publicFramesDir . '/' . $extraName, 0644);
+                        if (! file_exists($publicFramesDir.'/'.$extraName)) {
+                            @copy($storedExtraPath, $publicFramesDir.'/'.$extraName);
+                            @chmod($publicFramesDir.'/'.$extraName, 0644);
                         }
                     }
 
                     CampaignFrame::create([
                         'campaign_id' => $campaign->id,
-                        'frame_url' => '/storage/frames/' . $extraName,
+                        'frame_url' => '/storage/frames/'.$extraName,
                         'canvas_width' => 1080,
                         'canvas_height' => 1080,
                         'aspect_ratio' => $request->aspect_ratio,
@@ -857,10 +874,14 @@ class CampaignController extends Controller
         }
 
         $categories = Category::orderBy('order')->get();
+        $campaignTypes = Schema::hasTable('campaign_types')
+            ? CampaignType::where('is_active', true)->orderBy('id')->get()
+            : [];
 
         return Inertia::render('Campaigns/Edit', [
             'campaign' => $campaign,
             'categories' => $categories,
+            'campaignTypes' => $campaignTypes,
         ]);
     }
 
@@ -902,25 +923,25 @@ class CampaignController extends Controller
         // If new replacement frame is uploaded
         if ($request->hasFile('frame_file')) {
             $file = $request->file('frame_file');
-            $fileName = time() . '_' . Str::slug($request->title) . '.' . $file->getClientOriginalExtension();
+            $fileName = time().'_'.Str::slug($request->title).'.'.$file->getClientOriginalExtension();
             $file->storeAs('frames', $fileName, 'public');
 
             // Dual storage sync
-            $storedAppPath = storage_path('app/public/frames/' . $fileName);
+            $storedAppPath = storage_path('app/public/frames/'.$fileName);
             if (file_exists($storedAppPath)) {
                 @chmod($storedAppPath, 0644);
             }
 
             $publicFramesDir = public_path('storage/frames');
-            if (!file_exists($publicFramesDir)) {
+            if (! file_exists($publicFramesDir)) {
                 @mkdir($publicFramesDir, 0755, true);
             }
-            if (file_exists($storedAppPath) && !file_exists($publicFramesDir . '/' . $fileName)) {
-                @copy($storedAppPath, $publicFramesDir . '/' . $fileName);
-                @chmod($publicFramesDir . '/' . $fileName, 0644);
+            if (file_exists($storedAppPath) && ! file_exists($publicFramesDir.'/'.$fileName)) {
+                @copy($storedAppPath, $publicFramesDir.'/'.$fileName);
+                @chmod($publicFramesDir.'/'.$fileName, 0644);
             }
 
-            $frameUrl = '/storage/frames/' . $fileName;
+            $frameUrl = '/storage/frames/'.$fileName;
         }
 
         $updateData = [
@@ -961,6 +982,13 @@ class CampaignController extends Controller
             if (Schema::hasColumn('campaigns', 'slots_config')) {
                 $updateData['slots_config'] = $slotsConfig;
             }
+        }
+        if ($request->filled('campaign_type_id') && Schema::hasColumn('campaigns', 'campaign_type_id')) {
+            $updateData['campaign_type_id'] = (int) $request->input('campaign_type_id');
+        }
+        if ($request->filled('layout_config') && Schema::hasColumn('campaigns', 'layout_config')) {
+            $rawLayout = $request->input('layout_config');
+            $updateData['layout_config'] = is_string($rawLayout) ? json_decode($rawLayout, true) : $rawLayout;
         }
 
         $campaign->update($updateData);
@@ -1022,20 +1050,20 @@ class CampaignController extends Controller
     private function ensureTwibbonizeColumnsExist(): void
     {
         try {
-            if (Schema::hasTable('campaigns') && !Schema::hasColumn('campaigns', 'caption_template')) {
+            if (Schema::hasTable('campaigns') && ! Schema::hasColumn('campaigns', 'caption_template')) {
                 Schema::table('campaigns', function ($table) {
-                    if (!Schema::hasColumn('campaigns', 'caption_template')) {
+                    if (! Schema::hasColumn('campaigns', 'caption_template')) {
                         $table->text('caption_template')->nullable();
                     }
-                    if (!Schema::hasColumn('campaigns', 'action_link_url')) {
+                    if (! Schema::hasColumn('campaigns', 'action_link_url')) {
                         $table->string('action_link_url')->nullable();
                     }
-                    if (!Schema::hasColumn('campaigns', 'action_link_text')) {
+                    if (! Schema::hasColumn('campaigns', 'action_link_text')) {
                         $table->string('action_link_text')->nullable();
                     }
                 });
             }
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+        }
     }
 }
-

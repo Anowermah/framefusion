@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Campaign;
+use App\Models\CampaignType;
 use App\Models\Category;
 use App\Models\GeneratedPhoto;
 use App\Models\HeroSlide;
@@ -717,5 +718,83 @@ class AdminController extends Controller implements HasMiddleware
             'stats' => $stats,
             'visitorStats' => $visitorStats,
         ]);
+    }
+
+    /**
+     * Display Admin Campaign Types Management
+     */
+    public function campaignTypes()
+    {
+        $campaignTypes = CampaignType::withCount('campaigns')
+            ->orderByDesc('id')
+            ->get();
+
+        return Inertia::render('Admin/CampaignTypes', [
+            'campaignTypes' => $campaignTypes,
+        ]);
+    }
+
+    /**
+     * Store a new Campaign Type
+     */
+    public function storeCampaignType(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:100',
+            'name_bn' => 'nullable|string|max:100',
+            'icon' => 'nullable|string|max:60',
+            'aspect_ratio' => 'required|string|in:1:1,4:5,16:9,3:4',
+            'default_fields' => 'nullable|array',
+            'is_active' => 'boolean',
+        ]);
+
+        $slug = Str::slug($validated['name']);
+        if (CampaignType::where('slug', $slug)->exists()) {
+            $slug .= '-'.Str::random(4);
+        }
+
+        CampaignType::create([
+            'name' => $validated['name'],
+            'name_bn' => $validated['name_bn'] ?? $validated['name'],
+            'slug' => $slug,
+            'icon' => $validated['icon'] ?? 'Sparkles',
+            'aspect_ratio' => $validated['aspect_ratio'],
+            'default_fields' => $validated['default_fields'] ?? ['photo', 'name'],
+            'is_active' => $validated['is_active'] ?? true,
+        ]);
+
+        return back()->with('success', 'Campaign type created successfully.');
+    }
+
+    /**
+     * Update an existing Campaign Type
+     */
+    public function updateCampaignType(Request $request, $id)
+    {
+        $campaignType = CampaignType::findOrFail($id);
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:100',
+            'name_bn' => 'nullable|string|max:100',
+            'icon' => 'nullable|string|max:60',
+            'aspect_ratio' => 'required|string|in:1:1,4:5,16:9,3:4',
+            'default_fields' => 'nullable|array',
+            'is_active' => 'boolean',
+        ]);
+
+        $campaignType->update($validated);
+
+        return back()->with('success', 'Campaign type updated successfully.');
+    }
+
+    /**
+     * Delete a Campaign Type
+     */
+    public function destroyCampaignType($id)
+    {
+        $campaignType = CampaignType::findOrFail($id);
+        $campaignType->delete();
+
+        return back()->with('success', 'Campaign type deleted successfully.');
     }
 }

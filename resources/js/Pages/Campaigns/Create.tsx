@@ -6,9 +6,10 @@ import { useLanguage } from '@/Context/LanguageContext';
 
 interface CreateCampaignProps {
     categories: any[];
+    campaignTypes?: any[];
 }
 
-export default function Create({ categories }: CreateCampaignProps) {
+export default function Create({ categories, campaignTypes = [] }: CreateCampaignProps) {
     const { t } = useLanguage();
 
     return (
@@ -27,7 +28,7 @@ export default function Create({ categories }: CreateCampaignProps) {
                     </p>
                 </div>
 
-                <CampaignWizard categories={categories} />
+                <CampaignWizard categories={categories} campaignTypes={campaignTypes} />
             </div>
         </MainLayout>
     );

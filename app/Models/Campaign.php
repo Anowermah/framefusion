@@ -36,6 +36,8 @@ class Campaign extends Model
         'action_link_url',
         'action_link_text',
         'slots_config',
+        'campaign_type_id',
+        'layout_config',
         'enable_showcase',
         'showcase_mode',
     ];
@@ -49,11 +51,17 @@ class Campaign extends Model
         'start_date' => 'date',
         'end_date' => 'date',
         'slots_config' => 'array',
+        'layout_config' => 'array',
     ];
 
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'creator_id');
+    }
+
+    public function campaignType(): BelongsTo
+    {
+        return $this->belongsTo(CampaignType::class);
     }
 
     public function category(): BelongsTo
@@ -102,12 +110,12 @@ class Campaign extends Model
 
     public function isSavedBy(?User $user): bool
     {
-        if (!$user) {
+        if (! $user) {
             return false;
         }
+
         return SavedCampaign::where('user_id', $user->id)
             ->where('campaign_id', $this->id)
             ->exists();
     }
 }
-

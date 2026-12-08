@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PlatformSetting;
 use App\Services\SmsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -26,6 +27,10 @@ class PhoneVerificationController extends Controller
      */
     public function sendOtp(Request $request, SmsService $smsService)
     {
+        if (PlatformSetting::get('enable_sms_verification', '1') !== '1') {
+            return back()->with('error', 'SMS ভেরিফিকেশন বর্তমানে সুপার অ্যাডমিন দ্বারা বন্ধ রাখা হয়েছে।');
+        }
+
         $this->ensurePhoneColumnsExist();
 
         $user = Auth::user();

@@ -95,6 +95,9 @@ export default function AdminSettings({
         gemini_api_key: settings.gemini_api_key || '',
         ai_auto_center_enabled: settings.ai_auto_center_enabled !== false,
         enable_ai_bg_removal: settings.enable_ai_bg_removal !== false,
+        enable_sms_verification: settings.enable_sms_verification !== false,
+        bulksms_api_key: settings.bulksms_api_key || 'sThC5XMLGZIXN4OdM3OW',
+        bulksms_sender_id: settings.bulksms_sender_id || 'sThC5XMLGZIXN4OdM3OW',
     });
 
     const [activeTab, setActiveTab] = useState<'branding' | 'hero' | 'contact' | 'features' | 'ai' | 'seo' | 'pages'>('branding');
@@ -1369,6 +1372,45 @@ export default function AdminSettings({
                                                 />
                                                 <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
                                             </label>
+                                        </div>
+
+                                        {/* Super Admin SMS OTP Verification Control */}
+                                        <div className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-3 mt-4">
+                                            <div className="flex items-center justify-between">
+                                                <div>
+                                                    <h4 className="text-xs font-bold text-slate-900">SMS OTP মোবাইল ভেরিফিকেশন (BulkSMSBD)</h4>
+                                                    <p className="text-[11px] text-slate-500">ব্যবহারকারীদের মোবাইল নম্বর OTP দিয়ে ভেরিফাই করা চালু বা বন্ধ করুন</p>
+                                                </div>
+                                                <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-3">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={formData.enable_sms_verification}
+                                                        onChange={e => handleChange('enable_sms_verification', e.target.checked)}
+                                                        className="sr-only peer"
+                                                    />
+                                                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                                                </label>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-indigo-100">
+                                                <div>
+                                                    <label className="block text-[11px] font-bold text-slate-700 mb-1">BulkSMSBD API Key</label>
+                                                    <input
+                                                        type="text"
+                                                        value={formData.bulksms_api_key}
+                                                        onChange={e => handleChange('bulksms_api_key', e.target.value)}
+                                                        className="w-full rounded-lg border-slate-200 text-xs font-mono"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[11px] font-bold text-slate-700 mb-1">BulkSMSBD Sender ID</label>
+                                                    <input
+                                                        type="text"
+                                                        value={formData.bulksms_sender_id}
+                                                        onChange={e => handleChange('bulksms_sender_id', e.target.value)}
+                                                        className="w-full rounded-lg border-slate-200 text-xs font-mono"
+                                                    />
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>

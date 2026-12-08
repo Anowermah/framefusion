@@ -21,6 +21,7 @@ export default function AdminUserProfile({
 
     const [name, setName] = useState(targetUser.name || '');
     const [email, setEmail] = useState(targetUser.email || '');
+    const [phone, setPhone] = useState(targetUser.phone || '');
     const [bio, setBio] = useState(targetUser.bio || '');
     const [isSaving, setIsSaving] = useState(false);
 
@@ -29,9 +30,13 @@ export default function AdminUserProfile({
         setIsSaving(true);
         router.put(
             `/admin/users/${targetUser.id}`,
-            { name, email, bio },
+            { name, email, phone: phone || null, bio },
             { onFinish: () => setIsSaving(false) }
         );
+    };
+
+    const handleTogglePhoneVerify = () => {
+        router.post(`/admin/users/${targetUser.id}/toggle-phone-verification`);
     };
 
     const handleImpersonate = () => {
@@ -103,7 +108,7 @@ export default function AdminUserProfile({
                                             </span>
                                         )}
                                     </div>
-                                    <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500">
+                                    <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500 flex-wrap">
                                         <span className="px-2 py-0.5 rounded-full bg-slate-100 font-bold text-slate-700 uppercase">
                                             {targetUser.role}
                                         </span>
@@ -112,6 +117,13 @@ export default function AdminUserProfile({
                                         }`}>
                                             {targetUser.is_active ? 'Active' : 'Suspended'}
                                         </span>
+                                        {targetUser.phone && (
+                                            <span className={`px-2 py-0.5 rounded-full font-bold ${
+                                                targetUser.phone_verified_at ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-50 text-amber-700'
+                                            }`}>
+                                                📱 {targetUser.phone} {targetUser.phone_verified_at ? '✓' : '(Unverified)'}
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -135,6 +147,13 @@ export default function AdminUserProfile({
                                 >
                                     <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
                                     <span>{targetUser.is_verified ? 'Remove Verify' : 'Verify User'}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleTogglePhoneVerify}
+                                    className="flex-1 py-2 px-3 rounded-xl border border-indigo-200 bg-indigo-50/60 hover:bg-indigo-100 text-xs font-bold text-indigo-700 flex items-center justify-center gap-1.5"
+                                >
+                                    <span>📱 {targetUser.phone_verified_at ? 'Unverify Phone' : 'Verify Phone'}</span>
                                 </button>
                                 <button
                                     type="button"
@@ -173,6 +192,17 @@ export default function AdminUserProfile({
                                     onChange={(e) => setEmail(e.target.value)}
                                     className="w-full rounded-xl border-slate-200 text-xs focus:ring-purple-500 focus:border-purple-500"
                                     required
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-bold text-slate-700 mb-1">Mobile Number (বাংলাদেশি ১১ ডিজিট)</label>
+                                <input
+                                    type="tel"
+                                    value={phone}
+                                    onChange={(e) => setPhone(e.target.value)}
+                                    placeholder="017XXXXXXXX"
+                                    className="w-full rounded-xl border-slate-200 text-xs focus:ring-purple-500 focus:border-purple-500"
                                 />
                             </div>
 

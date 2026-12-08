@@ -865,12 +865,36 @@ class AdminController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:users,email,'.$targetUser->id,
+            'phone' => ['nullable', 'string', 'regex:/^01[3-9]\d{8}$/', 'unique:users,phone,'.$targetUser->id],
             'bio' => 'nullable|string|max:500',
         ]);
+
+        if (isset($validated['phone']) && $validated['phone'] !== $targetUser->phone) {
+            $validated['phone_verified_at'] = null;
+        }
 
         $targetUser->update($validated);
 
         return back()->with('success', 'User profile updated successfully.');
+    }
+
+    /**
+     * Toggle a user's mobile phone verification status (Super Admin / Admin)
+     */
+    public function togglePhoneVerification(int $id)
+    {
+        $targetUser = User::findOrFail($id);
+        $currentUser = Auth::user();
+
+        if ($targetUser->isSuperAdmin() && ! $currentUser->isSuperAdmin()) {
+            abort(403, 'Only Super Admin can modify a Super Admin phone verification.');
+        }
+
+        $targetUser->update([
+            'phone_verified_at' => $targetUser->phone_verified_at ? null : now(),
+        ]);
+
+        return back()->with('success', 'User phone verification status updated.');
     }
 
     /**

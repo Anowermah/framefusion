@@ -221,6 +221,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/users/{id}', [AdminController::class, 'showUser'])->name('admin.users.show');
     Route::put('/users/{id}', [AdminController::class, 'updateUserProfile'])->name('admin.users.update');
     Route::post('/users/{id}/impersonate', [AdminController::class, 'impersonateUser'])->name('admin.users.impersonate');
+    Route::post('/users/{id}/toggle-phone-verification', [AdminController::class, 'togglePhoneVerification'])->name('admin.users.toggle-phone');
     Route::post('/users/{id}/role', [AdminController::class, 'updateUserRole'])->name('admin.users.role');
     Route::post('/users/{id}/toggle-status', [AdminController::class, 'toggleUserStatus'])->name('admin.users.status');
     Route::post('/users/{id}/toggle-verification', [AdminController::class, 'toggleUserVerification'])->name('admin.users.verify');

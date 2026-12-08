@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\PlatformSetting;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -28,8 +29,8 @@ class SmsService
      */
     public function send(string $phone, string $message): bool
     {
-        $apiKey = config('services.bulksmsbd.api_key', 'sThC5XMLGZIXN4OdM3OW');
-        $senderId = config('services.bulksmsbd.sender_id', 'sThC5XMLGZIXN4OdM3OW');
+        $apiKey = PlatformSetting::get('bulksms_api_key') ?: config('services.bulksmsbd.api_key', 'sThC5XMLGZIXN4OdM3OW');
+        $senderId = PlatformSetting::get('bulksms_sender_id') ?: config('services.bulksmsbd.sender_id', 'sThC5XMLGZIXN4OdM3OW');
         $number = self::normalizeBdNumber($phone);
 
         if (empty($apiKey) || empty($senderId) || empty($number)) {

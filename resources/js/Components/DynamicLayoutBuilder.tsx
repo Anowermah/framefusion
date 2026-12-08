@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Type, Sparkles, Check, Sliders } from 'lucide-react';
 
 export interface TextFieldConfig {
@@ -47,6 +47,8 @@ export default function DynamicLayoutBuilder({
 }: DynamicLayoutBuilderProps) {
     const [activeFieldId, setActiveFieldId] = useState<string>('name');
     const [customFieldName, setCustomFieldName] = useState('');
+    const [draggingFieldId, setDraggingFieldId] = useState<string | null>(null);
+    const previewBoxRef = useRef<HTMLDivElement | null>(null);
 
     const handleTypeChange = (typeId: string) => {
         onSelectTypeId(typeId);
@@ -222,19 +224,36 @@ export default function DynamicLayoutBuilder({
             {/* Live Preview + Position/Style Controls for Enabled Text Fields */}
             {layoutConfig.fields.some((f) => f.enabled) && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-purple-200/60">
-                    {/* Mini Live Preview */}
-                    <div className="relative aspect-square bg-slate-900 rounded-xl overflow-hidden border border-slate-300 flex items-center justify-center">
+                    {/* Mini Live Preview (Canva-Style Direct Drag & Drop) */}
+                    <div
+                        ref={previewBoxRef}
+                        onPointerMove={(e) => {
+                            if (!draggingFieldId || !previewBoxRef.current) return;
+                            const rect = previewBoxRef.current.getBoundingClientRect();
+                            const nx = Math.max(5, Math.min(95, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+                            const ny = Math.max(5, Math.min(95, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
+                            updateField(draggingFieldId, { x: nx, y: ny });
+                        }}
+                        onPointerUp={() => setDraggingFieldId(null)}
+                        onPointerLeave={() => setDraggingFieldId(null)}
+                        className="relative aspect-square bg-slate-900 rounded-xl overflow-hidden border border-slate-300 flex items-center justify-center touch-none select-none"
+                    >
                         {previewImageUrl ? (
-                            <img src={previewImageUrl} alt="Frame Preview" className="w-full h-full object-contain" />
+                            <img src={previewImageUrl} alt="Frame Preview" className="w-full h-full object-contain pointer-events-none select-none" />
                         ) : (
                             <span className="text-xs text-slate-400">ফ্রেম প্রিভিউ</span>
                         )}
                         {layoutConfig.fields.filter((f) => f.enabled).map((f) => (
                             <div
                                 key={f.id}
-                                onClick={() => setActiveFieldId(f.id)}
-                                className={`absolute cursor-pointer px-2 py-0.5 rounded border transition-all whitespace-nowrap ${
-                                    activeField?.id === f.id ? 'border-amber-400 bg-black/40 ring-1 ring-amber-400' : 'border-transparent hover:border-white/50'
+                                onPointerDown={(e) => {
+                                    e.stopPropagation();
+                                    (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+                                    setActiveFieldId(f.id);
+                                    setDraggingFieldId(f.id);
+                                }}
+                                className={`absolute cursor-move px-2 py-0.5 rounded border whitespace-nowrap select-none ${
+                                    activeField?.id === f.id ? 'border-amber-400 bg-black/50 ring-1 ring-amber-400 z-10' : 'border-white/30 bg-black/25 hover:border-white/70'
                                 }`}
                                 style={{
                                     left: `${f.x}%`,

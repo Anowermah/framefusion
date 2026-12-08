@@ -7,6 +7,7 @@ import {
     Upload, ArrowLeft, CheckCircle2, AlertCircle, Save, Sparkles 
 } from 'lucide-react';
 import SlotConfigurator, { DEFAULT_SLOTS_CONFIG, SlotsConfig } from '@/Components/SlotConfigurator';
+import DynamicLayoutBuilder, { DEFAULT_LAYOUT_CONFIG, LayoutConfig } from '@/Components/DynamicLayoutBuilder';
 
 interface CategoryItem {
     id: number;
@@ -44,9 +45,10 @@ interface CampaignEditProps {
         };
     };
     categories: CategoryItem[];
+    campaignTypes?: any[];
 }
 
-export default function Edit({ campaign, categories }: CampaignEditProps) {
+export default function Edit({ campaign, categories, campaignTypes = [] }: CampaignEditProps) {
     const { language, t } = useLanguage();
     const { errors: serverErrors } = usePage().props as any;
 
@@ -55,6 +57,14 @@ export default function Edit({ campaign, categories }: CampaignEditProps) {
     const [titleBn, setTitleBn] = useState(campaign.title_bn || '');
     const [slug, setSlug] = useState(campaign.slug || '');
     const [categoryId, setCategoryId] = useState<number>(campaign.category_id || categories[0]?.id || 1);
+    const [campaignTypeId, setCampaignTypeId] = useState<number | string>((campaign as any).campaign_type_id || '');
+    const [layoutConfig, setLayoutConfig] = useState<LayoutConfig>(() => {
+        const saved = (campaign as any).layout_config;
+        if (saved && Array.isArray(saved.fields)) {
+            return saved;
+        }
+        return DEFAULT_LAYOUT_CONFIG;
+    });
     const [description, setDescription] = useState(campaign.description || '');
     const [descriptionBn, setDescriptionBn] = useState(campaign.description_bn || '');
     const [tags, setTags] = useState(campaign.tags || '');
@@ -140,6 +150,10 @@ export default function Edit({ campaign, categories }: CampaignEditProps) {
         formData.append('default_zoom', String(defaultZoom));
         if (campaignType === 'event_notice') {
             formData.append('slots_config', JSON.stringify(slotsConfig));
+            if (campaignTypeId) {
+                formData.append('campaign_type_id', String(campaignTypeId));
+            }
+            formData.append('layout_config', JSON.stringify(layoutConfig));
         }
 
         if (frameFile) {
@@ -590,6 +604,18 @@ export default function Edit({ campaign, categories }: CampaignEditProps) {
                             />
                         </div>
                     )}
+
+                    {/* Canva-Style Dynamic Layout Builder */}
+                    <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-xs space-y-6">
+                        <DynamicLayoutBuilder
+                            campaignTypes={campaignTypes}
+                            selectedTypeId={campaignTypeId}
+                            onSelectTypeId={setCampaignTypeId}
+                            layoutConfig={layoutConfig}
+                            onChangeLayout={setLayoutConfig}
+                            previewImageUrl={previewUrl}
+                        />
+                    </div>
 
                     {/* Bottom Save Action */}
                     <div className="flex items-center justify-end gap-3 pt-4">

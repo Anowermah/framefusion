@@ -7,6 +7,7 @@ use App\Http\Controllers\BackgroundRemoverController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\PhoneVerificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StaticPageController;
 use App\Models\Campaign;
@@ -39,6 +40,8 @@ Route::get('/campaigns/{slug}/og-image', [CampaignController::class, 'ogImage'])
 // Campaign Edit & Update (Requires Auth)
 Route::middleware(['auth'])->group(function () {
     Route::post('/stop-impersonating', [AdminController::class, 'stopImpersonating'])->name('admin.stop-impersonating');
+    Route::post('/phone/send-otp', [PhoneVerificationController::class, 'sendOtp'])->name('phone.send-otp')->middleware('throttle:5,1');
+    Route::post('/phone/verify-otp', [PhoneVerificationController::class, 'verifyOtp'])->name('phone.verify-otp')->middleware('throttle:10,1');
     Route::get('/campaigns/{id}/edit', [CampaignController::class, 'edit'])->name('campaigns.edit');
     Route::post('/campaigns/{id}', [CampaignController::class, 'update'])->name('campaigns.update');
 });
@@ -196,6 +199,8 @@ Route::get('/terms', [StaticPageController::class, 'terms'])->name('terms');
 // Authenticated User Dashboard
 Route::middleware(['auth'])->group(function () {
     Route::post('/stop-impersonating', [AdminController::class, 'stopImpersonating'])->name('admin.stop-impersonating');
+    Route::post('/phone/send-otp', [PhoneVerificationController::class, 'sendOtp'])->name('phone.send-otp')->middleware('throttle:5,1');
+    Route::post('/phone/verify-otp', [PhoneVerificationController::class, 'verifyOtp'])->name('phone.verify-otp')->middleware('throttle:10,1');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/campaigns', [DashboardController::class, 'myCampaigns'])->name('dashboard.campaigns');
     Route::get('/dashboard/photos', [DashboardController::class, 'myPhotos'])->name('dashboard.photos');

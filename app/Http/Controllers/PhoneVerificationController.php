@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\SmsService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
+
+class PhoneVerificationController extends Controller
+{
+    private function ensurePhoneColumnsExist(): void
+    {
+        if (! Schema::hasColumn('users', 'phone')) {
+            Schema::table('users', function ($table) {
+                $table->string('phone', 20)->nullable()->unique()->after('email');
+                $table->timestamp('phone_verified_at')->nullable()->after('email_verified_at');
+                $table->string('phone_otp', 6)->nullable()->after('phone_verified_at');
+                $table->timestamp('phone_otp_expires_at')->nullable()->after('phone_otp');
+            });
+        }
+    }
+
+    /**
+     * Send 6-digit OTP to the authenticated user's Bangladeshi mobile number.
+     */
+    public function sendOtp(Request $request, SmsService $smsService)
+    {
+        $this->ensurePhoneColumnsExist();
+
+        $user = Auth::user();
+        $validated = $request->validate([
+            'phone' => [
+                'required',
+                'string',
+                'regex:/^01[3-9]\d{8}$/',
+                'unique:users,phone,'.$user->id,
+            ],
+        ], [
+            'phone.regex' => 'সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)।',
+            'phone.unique' => 'এই মোবাইল নম্বরটি ইতিমধ্যে অন্য অ্যাকাউন্টে ব্যবহৃত হয়েছে।',
+        ]);
+
+        $otp = (string) random_int(100000, 999999);
+
+        $user->update([
+            'phone' => $validated['phone'],
+            'phone_verified_at' => null,
+            'phone_otp' => $otp,
+            'phone_otp_expires_at' => now()->addMinutes(10),
+        ]);
+
+        $sent = $smsService->send(
+            $validated['phone'],
+            "FrameFusion ভেরিফিকেশন কোড (OTP): {$otp}। কোডটি ১০ মিনিট পর্যন্ত কার্যকর থাকবে।"
+        );
+
+        if (! $sent) {
+            return back()->with('error', 'SMS পাঠাতে সমস্যা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।');
+        }
+
+        return back()->with('success', 'আপনার মোবাইলে ৬ ডিজিটের ভেরিফিকেশন কোড (OTP) পাঠানো হয়েছে।');
+    }
+
+    /**
+     * Verify the 6-digit OTP entered by the user.
+     */
+    public function verifyOtp(Request $request)
+    {
+        $this->ensurePhoneColumnsExist();
+
+        $request->validate([
+            'otp' => 'required|string|size:6',
+        ]);
+
+        $user = Auth::user();
+
+        if (! $user->phone_otp || ! $user->phone_otp_expires_at || now()->gt($user->phone_otp_expires_at)) {
+            return back()->with('error', 'OTP কোডের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে নতুন কোড পাঠান।');
+        }
+
+        if ($request->otp !== $user->phone_otp) {
+            return back()->with('error', 'ভুল OTP কোড দিয়েছেন। অনুগ্রহ করে সঠিক কোড দিন।');
+        }
+
+        $user->update([
+            'phone_verified_at' => now(),
+            'phone_otp' => null,
+            'phone_otp_expires_at' => null,
+        ]);
+
+        return back()->with('success', 'আপনার মোবাইল নম্বরটি সফলভাবে ভেরিফাইড হয়েছে!');
+    }
+}

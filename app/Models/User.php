@@ -2,10 +2,9 @@
 
 namespace App\Models;
 
-use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -17,6 +16,10 @@ class User extends Authenticatable
         'name',
         'username',
         'email',
+        'phone',
+        'phone_verified_at',
+        'phone_otp',
+        'phone_otp_expires_at',
         'password',
         'google_id',
         'avatar_url',
@@ -30,12 +33,15 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'phone_otp',
     ];
 
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
+            'phone_verified_at' => 'datetime',
+            'phone_otp_expires_at' => 'datetime',
             'password' => 'hashed',
             'is_verified' => 'boolean',
             'social_links' => 'array',

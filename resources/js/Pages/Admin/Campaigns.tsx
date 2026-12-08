@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import AdminNav from '@/Components/AdminNav';
+import AdminLayout from '@/Layouts/AdminLayout';
 import { 
     Star, Flame, Trash2, Eye, Edit, Search, 
     Filter, CheckCircle, Clock, AlertTriangle, XCircle 
@@ -88,7 +87,7 @@ export default function AdminCampaigns({
     };
 
     return (
-        <MainLayout>
+        <AdminLayout title="Campaigns Management" subtitle="Review, feature, and moderate community campaigns">
             <Head title="Manage Campaigns - Admin FrameFusion" />
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
@@ -97,7 +96,7 @@ export default function AdminCampaigns({
                     <p className="text-xs text-gray-500 mt-0.5">Approve, feature, unpublish, and moderate community campaign twibbons</p>
                 </div>
 
-                <AdminNav />
+                {/* AdminNav removed: unified in AdminLayout */}
 
                 <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-6 space-y-4">
                     {/* Responsive Filters bar */}
@@ -361,6 +360,6 @@ export default function AdminCampaigns({
                     )}
                 </div>
             </div>
-        </MainLayout>
+        </AdminLayout>
     );
 }

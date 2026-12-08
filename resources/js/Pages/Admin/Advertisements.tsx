@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import AdminNav from '@/Components/AdminNav';
+import AdminLayout from '@/Layouts/AdminLayout';
 import {
     Megaphone, Plus, Trash2, Edit2, Eye, EyeOff,
     ExternalLink, Upload, X, Calendar, Monitor,
@@ -272,13 +271,13 @@ export default function AdminAdvertisements({
     };
 
     return (
-        <MainLayout title="বিজ্ঞাপন ম্যানেজমেন্ট (Ad Manager) — Super Admin">
+        <AdminLayout title="বিজ্ঞাপন ম্যানেজমেন্ট (Ad Manager)" subtitle="Manage banners, sponsored slots, and ad placements">
             <Head title="বিজ্ঞাপন ম্যানেজমেন্ট (Ad Manager)" />
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
                 {/* Navigation Header */}
                 <div className="space-y-4">
-                    <AdminNav />
+                    {/* AdminNav removed: unified in AdminLayout */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs">
                         <div className="space-y-1">
                             <div className="flex items-center gap-2">
@@ -1120,6 +1119,6 @@ export default function AdminAdvertisements({
                     </div>
                 </div>
             )}
-        </MainLayout>
+        </AdminLayout>
     );
 }

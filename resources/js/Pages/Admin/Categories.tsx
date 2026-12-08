@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import AdminNav from '@/Components/AdminNav';
+import AdminLayout from '@/Layouts/AdminLayout';
 import { 
     PlusCircle, Layers, Edit2, Trash2, Check, X, 
     ArrowUpDown, Flag, GraduationCap, Cpu, HeartHandshake, 
@@ -79,7 +78,7 @@ export default function AdminCategories({ categories = [] }: { categories: Categ
     const iconOptions = ['Flag', 'GraduationCap', 'Cpu', 'HeartHandshake', 'Trophy', 'Briefcase', 'Sparkles'];
 
     return (
-        <MainLayout>
+        <AdminLayout title="Categories Management" subtitle="Organize campaign categories and display order">
             <Head title="Category Management - Admin FrameFusion" />
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
@@ -88,7 +87,7 @@ export default function AdminCategories({ categories = [] }: { categories: Categ
                     <p className="text-xs text-gray-500 mt-0.5">Control campaign categories, icons, Bengali labels, and sequence order</p>
                 </div>
 
-                <AdminNav />
+                {/* AdminNav removed: unified in AdminLayout */}
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
                     {/* Add / Edit Category Form */}
@@ -341,6 +340,6 @@ export default function AdminCategories({ categories = [] }: { categories: Categ
                     </div>
                 </div>
             </div>
-        </MainLayout>
+        </AdminLayout>
     );
 }

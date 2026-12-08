@@ -1,7 +1,6 @@
 import React from 'react';
 import { Head, Link, usePage } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import AdminNav from '@/Components/AdminNav';
+import AdminLayout from '@/Layouts/AdminLayout';
 import {
     Users, Layers, Image as ImageIcon, ShieldAlert, Sparkles,
     ArrowRight, BarChart3, Settings, Wand2, TrendingUp, CheckCircle2
@@ -64,10 +63,13 @@ export default function Overview({ stats, recentUsers = [], recentCampaigns = []
     ];
 
     return (
-        <MainLayout>
+        <AdminLayout
+            title="System Overview"
+            subtitle="Monitor platform growth, manage users, campaigns, and system settings"
+        >
             <Head title="Admin Overview - FrameFusion" />
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
+            <div className="space-y-6">
                 {/* Modern Hero Console Header */}
                 <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-950 to-purple-950 p-6 sm:p-8 text-white shadow-xl">
                     <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
@@ -109,8 +111,6 @@ export default function Overview({ stats, recentUsers = [], recentCampaigns = []
                         </div>
                     </div>
                 </div>
-
-                <AdminNav />
 
                 {/* Metric Cards */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
@@ -232,6 +232,6 @@ export default function Overview({ stats, recentUsers = [], recentCampaigns = []
                     </div>
                 </div>
             </div>
-        </MainLayout>
+        </AdminLayout>
     );
 }

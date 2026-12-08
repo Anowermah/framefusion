@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import AdminNav from '@/Components/AdminNav';
+import AdminLayout from '@/Layouts/AdminLayout';
 import { Wand2, Plus, Trash2, Edit2, Check, X } from 'lucide-react';
 
 interface CampaignType {
@@ -99,16 +98,13 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
     };
 
     return (
-        <MainLayout>
+        <AdminLayout
+            title="Campaign Types"
+            subtitle="Create and customize dynamic campaign types & default Canva-style fields"
+        >
             <Head title="Campaign Types - Admin FrameFusion" />
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6 sm:space-y-8">
-                <div>
-                    <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Campaign Types</h1>
-                    <p className="text-xs text-slate-500 mt-0.5">Create and customize dynamic campaign types & default Canva-style fields</p>
-                </div>
-
-                <AdminNav />
+            <div className="space-y-6">
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                     {/* Create / Edit Form */}
@@ -310,6 +306,6 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                     </div>
                 </div>
             </div>
-        </MainLayout>
+        </AdminLayout>
     );
 }

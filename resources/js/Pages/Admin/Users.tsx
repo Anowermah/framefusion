@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import AdminNav from '@/Components/AdminNav';
+import AdminLayout from '@/Layouts/AdminLayout';
 import { Search, Shield, UserCheck, UserX, Key, Trash2, X, BadgeCheck, CheckCircle2 } from 'lucide-react';
 
 interface UserItem {
@@ -74,7 +73,7 @@ export default function UsersPage({ users, filters = {} }: { users: any; filters
     };
 
     return (
-        <MainLayout>
+        <AdminLayout title="Users Management" subtitle="Manage user accounts, roles, verification, and profiles">
             <Head title="User Management - Admin FrameFusion" />
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6 sm:space-y-8">
@@ -83,7 +82,7 @@ export default function UsersPage({ users, filters = {} }: { users: any; filters
                     <p className="text-xs text-slate-500 mt-0.5">Control registered accounts, permissions, roles, passwords, and status</p>
                 </div>
 
-                <AdminNav />
+                {/* AdminNav removed: unified in AdminLayout */}
 
                 <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-6 space-y-4">
                     {/* Responsive Filters bar */}
@@ -423,6 +422,6 @@ export default function UsersPage({ users, filters = {} }: { users: any; filters
                     </div>
                 </div>
             )}
-        </MainLayout>
+        </AdminLayout>
     );
 }

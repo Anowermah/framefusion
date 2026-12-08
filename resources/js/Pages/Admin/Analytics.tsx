@@ -1,7 +1,6 @@
 import React from 'react';
 import { Head, Link } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import AdminNav from '@/Components/AdminNav';
+import AdminLayout from '@/Layouts/AdminLayout';
 import { BarChart3, TrendingUp, Users, Eye, Smartphone, Monitor, Globe } from 'lucide-react';
 
 export default function AdminAnalytics({ stats, visitorStats }: { stats: any; visitorStats?: any }) {
@@ -21,16 +20,13 @@ export default function AdminAnalytics({ stats, visitorStats }: { stats: any; vi
     const mobilePct = totalDevices > 0 ? Math.round((v.mobileVisitors / totalDevices) * 100) : 0;
     const maxTrend = Math.max(1, ...(v.dailyTrend || []).map((d: any) => d.visitors || 0));
     return (
-        <MainLayout>
+        <AdminLayout
+            title="Analytics & Insights"
+            subtitle="Visitor traffic, device split, and campaign engagement metrics"
+        >
             <Head title="Analytics - Admin FrameFusion" />
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6 sm:space-y-8">
-                <div>
-                    <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Analytics & Insights</h1>
-                    <p className="text-xs text-slate-500 mt-0.5">Performance metrics and engagement data</p>
-                </div>
-
-                <AdminNav />
+            <div className="space-y-6">
 
                 {/* Visitor & Traffic Overview Cards */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -197,7 +193,7 @@ export default function AdminAnalytics({ stats, visitorStats }: { stats: any; vi
                     </div>
                 </div>
             </div>
-        </MainLayout>
+        </AdminLayout>
     );
 }
 

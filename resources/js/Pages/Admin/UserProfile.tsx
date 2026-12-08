@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import AdminNav from '@/Components/AdminNav';
+import AdminLayout from '@/Layouts/AdminLayout';
 import {
     ArrowLeft, UserCheck, Shield, Ban, CheckCircle2,
     Mail, Calendar, Layers, Users as UsersIcon, LogIn, Save, ExternalLink
@@ -53,26 +52,18 @@ export default function AdminUserProfile({
     };
 
     return (
-        <MainLayout>
-            <Head title={`${targetUser.name} - User Profile`} />
-
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                        <Link
-                            href="/admin/users"
-                            className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-all"
-                        >
-                            <ArrowLeft className="w-4 h-4" />
-                        </Link>
-                        <div>
-                            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                                {targetUser.name}
-                            </h1>
-                            <p className="text-xs text-slate-500">{targetUser.email}</p>
-                        </div>
-                    </div>
-
+        <AdminLayout
+            title={targetUser.name}
+            subtitle={targetUser.email}
+            actions={
+                <div className="flex items-center gap-2">
+                    <Link
+                        href="/admin/users"
+                        className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5"
+                    >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>All Users</span>
+                    </Link>
                     {isSuperAdmin && auth?.user?.id !== targetUser.id && (
                         <button
                             type="button"
@@ -84,8 +75,11 @@ export default function AdminUserProfile({
                         </button>
                     )}
                 </div>
+            }
+        >
+            <Head title={`${targetUser.name} - User Profile`} />
 
-                <AdminNav />
+            <div className="space-y-6">
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                     {/* Left: Profile Summary & Quick Controls */}
@@ -272,6 +266,6 @@ export default function AdminUserProfile({
                     </div>
                 </div>
             </div>
-        </MainLayout>
+        </AdminLayout>
     );
 }

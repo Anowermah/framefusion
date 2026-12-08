@@ -1,7 +1,6 @@
 import React from 'react';
 import { Head, router } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import AdminNav from '@/Components/AdminNav';
+import AdminLayout from '@/Layouts/AdminLayout';
 import { ShieldAlert, CheckCircle, XCircle } from 'lucide-react';
 
 export default function AdminReports({ reports }: { reports: any }) {
@@ -10,7 +9,7 @@ export default function AdminReports({ reports }: { reports: any }) {
     };
 
     return (
-        <MainLayout>
+        <AdminLayout title="Reports & Moderation" subtitle="Review flagged campaigns and community reports">
             <Head title="Content Reports - Admin FrameFusion" />
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6 sm:space-y-8">
@@ -19,7 +18,7 @@ export default function AdminReports({ reports }: { reports: any }) {
                     <p className="text-xs text-slate-500 mt-0.5">Review reported campaigns and protect community safety</p>
                 </div>
 
-                <AdminNav />
+                {/* AdminNav removed: unified in AdminLayout */}
 
                 <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
                     {reports.data && reports.data.length > 0 ? (
@@ -120,7 +119,7 @@ export default function AdminReports({ reports }: { reports: any }) {
                     )}
                 </div>
             </div>
-        </MainLayout>
+        </AdminLayout>
     );
 }
 

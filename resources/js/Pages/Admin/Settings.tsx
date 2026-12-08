@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import AdminNav from '@/Components/AdminNav';
+import AdminLayout from '@/Layouts/AdminLayout';
 import { 
     Save, Check, Globe, Layout, Share2, 
     Sliders, Search, FileText, Sparkles, CheckCircle2,
@@ -327,7 +326,7 @@ export default function AdminSettings({
     };
 
     return (
-        <MainLayout>
+        <AdminLayout title="Platform Settings" subtitle="Configure site identity, SEO, AI Studio, and SMS OTP gateway">
             <Head title="Platform Control & Settings - Admin FrameFusion" />
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6 sm:space-y-8">
@@ -345,7 +344,7 @@ export default function AdminSettings({
                     )}
                 </div>
 
-                <AdminNav />
+                {/* AdminNav removed: unified in AdminLayout */}
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                     {/* Settings Sidebar Tabs (Horizontal swipe on mobile, vertical sidebar on desktop) */}
@@ -2130,6 +2129,6 @@ export default function AdminSettings({
                     </div>
                 </div>
             )}
-        </MainLayout>
+        </AdminLayout>
     );
 }

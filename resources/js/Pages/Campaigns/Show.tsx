@@ -289,7 +289,7 @@ export default function Show({
     const description = language === 'bn' && campaign.description_bn ? campaign.description_bn : campaign.description;
     const categoryName = language === 'bn' && campaign.category?.name_bn ? campaign.category.name_bn : campaign.category?.name;
 
-    const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
+    const currentUrl = typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : '';
 
     const smartCaption = campaign.caption_template ||
         (language === 'bn'
@@ -697,7 +697,7 @@ export default function Show({
                         </div>
                     </div>
 
-                    <div className="p-4 bg-white/90 rounded-2xl border border-violet-100 text-xs text-slate-700 font-mono leading-relaxed select-all shadow-2xs">
+                    <div className="p-4 bg-white/90 rounded-2xl border border-violet-100 text-xs text-slate-700 font-mono leading-relaxed select-all shadow-2xs break-words break-all overflow-hidden">
                         {smartCaption}
                     </div>
                 </div>

@@ -2,7 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Advertisement;
+use App\Models\Campaign;
+use App\Models\PlatformSetting;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -33,33 +38,35 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'auth' => [
                 'user' => $request->user(),
+                'impersonating' => $request->session()->has('impersonator_id'),
             ],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
-            'platform_settings' => fn () => \App\Models\PlatformSetting::allKeyMap(),
+            'platform_settings' => fn () => PlatformSetting::allKeyMap(),
             'active_ads' => function () use ($request) {
                 try {
-                    \App\Models\Advertisement::ensureTableExists();
-                    if (!\Illuminate\Support\Facades\Schema::hasTable('advertisements')) {
-                        return (object)[];
+                    Advertisement::ensureTableExists();
+                    if (! Schema::hasTable('advertisements')) {
+                        return (object) [];
                     }
                     $user = $request->user();
-                    $ads = \App\Models\Advertisement::active()
+                    $ads = Advertisement::active()
                         ->forAudience($user)
                         ->get();
+
                     return $ads->groupBy('slot');
                 } catch (\Throwable $e) {
-                    return (object)[];
+                    return (object) [];
                 }
             },
             'active_campaigns_pool' => function () {
                 try {
-                    return \Illuminate\Support\Facades\Cache::remember(
+                    return Cache::remember(
                         'active_campaigns_pool',
                         300,
-                        fn () => \App\Models\Campaign::where('status', 'published')
+                        fn () => Campaign::where('status', 'published')
                             ->select('id', 'title', 'title_bn', 'slug', 'frame_url', 'thumbnail_url', 'category_id', 'supporters_count', 'tags')
                             ->with(['category:id,name,name_bn,slug'])
                             ->orderByDesc('supporters_count')

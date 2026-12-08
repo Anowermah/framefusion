@@ -226,6 +226,14 @@ export default function UsersPage({ users, filters = {} }: { users: any; filters
                                         <Key className="w-4 h-4" />
                                     </button>
 
+                                    <Link
+                                        href={`/admin/users/${u.id}`}
+                                        className="px-2.5 py-2 bg-purple-50 text-purple-700 rounded-xl text-xs font-bold shrink-0"
+                                        title="View & Control Profile"
+                                    >
+                                        Profile
+                                    </Link>
+
                                     <button
                                         onClick={() => handleDeleteUser(u)}
                                         className="p-2 bg-red-50 text-red-600 rounded-xl shrink-0"

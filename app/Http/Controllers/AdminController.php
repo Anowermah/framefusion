@@ -33,7 +33,7 @@ class AdminController extends Controller implements HasMiddleware
                 }
 
                 return $next($request);
-            }),
+            }, except: ['stopImpersonating']),
         ];
     }
 
@@ -829,5 +829,84 @@ class AdminController extends Controller implements HasMiddleware
         $campaignType->delete();
 
         return back()->with('success', 'Campaign type deleted successfully.');
+    }
+
+    /**
+     * Display a specific User's full profile and campaigns for Super Admin / Admin
+     */
+    public function showUser(int $id)
+    {
+        $targetUser = User::withCount('campaigns')->findOrFail($id);
+        $campaigns = Campaign::where('creator_id', $targetUser->id)
+            ->orderByDesc('created_at')
+            ->get();
+
+        $totalSupporters = (int) $campaigns->sum('supporters_count');
+
+        return Inertia::render('Admin/UserProfile', [
+            'targetUser' => $targetUser,
+            'campaigns' => $campaigns,
+            'totalSupporters' => $totalSupporters,
+        ]);
+    }
+
+    /**
+     * Update a User's profile details (Super Admin only for super_admin targets)
+     */
+    public function updateUserProfile(Request $request, int $id)
+    {
+        $targetUser = User::findOrFail($id);
+        $currentUser = Auth::user();
+
+        if ($targetUser->isSuperAdmin() && ! $currentUser->isSuperAdmin()) {
+            abort(403, 'Only Super Admin can edit a Super Admin profile.');
+        }
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255|unique:users,email,'.$targetUser->id,
+            'bio' => 'nullable|string|max:500',
+        ]);
+
+        $targetUser->update($validated);
+
+        return back()->with('success', 'User profile updated successfully.');
+    }
+
+    /**
+     * Impersonate a user (Super Admin only)
+     */
+    public function impersonateUser(int $id)
+    {
+        $currentUser = Auth::user();
+        if (! $currentUser->isSuperAdmin()) {
+            abort(403, 'Only Super Admin can log in as another user.');
+        }
+
+        $targetUser = User::findOrFail($id);
+        if ($targetUser->id === $currentUser->id) {
+            return back()->with('error', 'You are already logged in as this user.');
+        }
+
+        session(['impersonator_id' => $currentUser->id]);
+        Auth::login($targetUser);
+
+        return redirect('/dashboard')->with('success', "Logged in as {$targetUser->name}");
+    }
+
+    /**
+     * Stop impersonating and return to Super Admin account
+     */
+    public function stopImpersonating()
+    {
+        $impersonatorId = session()->pull('impersonator_id');
+        if (! $impersonatorId) {
+            return redirect('/dashboard');
+        }
+
+        $superAdmin = User::findOrFail($impersonatorId);
+        Auth::login($superAdmin);
+
+        return redirect('/admin/users')->with('success', 'Returned to Super Admin account.');
     }
 }

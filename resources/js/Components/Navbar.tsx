@@ -173,6 +173,18 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                             <span>{t('createCampaign')}</span>
                         </Link>
 
+                        {/* Impersonation Return Pill */}
+                        {(usePage().props as any)?.auth?.impersonating && (
+                            <Link
+                                href="/stop-impersonating"
+                                method="post"
+                                as="button"
+                                className="px-3 py-1.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold shadow-xs transition-all shrink-0"
+                            >
+                                👑 Back to Super Admin
+                            </Link>
+                        )}
+
                         {/* User Authentication state */}
                         {user ? (
                             <div className="relative shrink-0">

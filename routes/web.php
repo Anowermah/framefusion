@@ -38,6 +38,7 @@ Route::get('/campaigns/{slug}/og-image', [CampaignController::class, 'ogImage'])
 
 // Campaign Edit & Update (Requires Auth)
 Route::middleware(['auth'])->group(function () {
+    Route::post('/stop-impersonating', [AdminController::class, 'stopImpersonating'])->name('admin.stop-impersonating');
     Route::get('/campaigns/{id}/edit', [CampaignController::class, 'edit'])->name('campaigns.edit');
     Route::post('/campaigns/{id}', [CampaignController::class, 'update'])->name('campaigns.update');
 });
@@ -194,6 +195,7 @@ Route::get('/terms', [StaticPageController::class, 'terms'])->name('terms');
 
 // Authenticated User Dashboard
 Route::middleware(['auth'])->group(function () {
+    Route::post('/stop-impersonating', [AdminController::class, 'stopImpersonating'])->name('admin.stop-impersonating');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/campaigns', [DashboardController::class, 'myCampaigns'])->name('dashboard.campaigns');
     Route::get('/dashboard/photos', [DashboardController::class, 'myPhotos'])->name('dashboard.photos');
@@ -211,6 +213,9 @@ Route::middleware(['auth'])->group(function () {
 Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'index'])->name('admin.index');
     Route::get('/users', [AdminController::class, 'users'])->name('admin.users');
+    Route::get('/users/{id}', [AdminController::class, 'showUser'])->name('admin.users.show');
+    Route::put('/users/{id}', [AdminController::class, 'updateUserProfile'])->name('admin.users.update');
+    Route::post('/users/{id}/impersonate', [AdminController::class, 'impersonateUser'])->name('admin.users.impersonate');
     Route::post('/users/{id}/role', [AdminController::class, 'updateUserRole'])->name('admin.users.role');
     Route::post('/users/{id}/toggle-status', [AdminController::class, 'toggleUserStatus'])->name('admin.users.status');
     Route::post('/users/{id}/toggle-verification', [AdminController::class, 'toggleUserVerification'])->name('admin.users.verify');

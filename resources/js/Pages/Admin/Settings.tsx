@@ -95,8 +95,8 @@ export default function AdminSettings({
         ai_auto_center_enabled: settings.ai_auto_center_enabled !== false,
         enable_ai_bg_removal: settings.enable_ai_bg_removal !== false,
         enable_sms_verification: settings.enable_sms_verification !== false,
-        bulksms_api_key: settings.bulksms_api_key || 'sThC5XMLGZIXN4OdM3OW',
-        bulksms_sender_id: settings.bulksms_sender_id || 'sThC5XMLGZIXN4OdM3OW',
+        bulksms_api_key: settings.bulksms_api_key || '',
+        bulksms_sender_id: settings.bulksms_sender_id || '',
     });
 
     const [activeTab, setActiveTab] = useState<'branding' | 'hero' | 'contact' | 'features' | 'ai' | 'seo' | 'pages'>('branding');

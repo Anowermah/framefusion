@@ -577,7 +577,7 @@ export default function Show({
                                     <span>{saved ? t('saved') : t('saveCampaign')}</span>
                                 </button>
 
-                                {auth?.user && (auth.user.id === campaign.creator?.id || auth.user.role === 'admin') && (
+                                {auth?.user && (auth.user.id === campaign.creator?.id || auth.user.role === 'admin' || auth.user.role === 'super_admin') && (
                                     <Link
                                         href={`/campaigns/${campaign.id}/edit`}
                                         className="px-5 py-3.5 rounded-2xl border border-brand-200 bg-brand-50/70 hover:bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center gap-2 transition-all active:scale-95"

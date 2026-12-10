@@ -36,7 +36,6 @@ if (!file_exists(__DIR__.'/../vendor/autoload.php')) {
 php artisan key:generate
 php artisan migrate --seed --force
 php artisan storage:link</pre>
-            <p style="font-size: 0.875rem; color: #94a3b8; margin-top: 1.5rem;">সার্ভার ডায়াগনস্টিক রিপোর্ট দেখতে ভিজিট করুন: <a href="/test.php">/test.php</a></p>
         </div>
     </body>
     </html>

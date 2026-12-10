@@ -235,7 +235,7 @@ class Advertisement extends Model
         }
 
         $roles = ['all', 'users_only'];
-        if (isset($user->role) && in_array($user->role, ['creator', 'admin'])) {
+        if (isset($user->role) && in_array($user->role, ['creator', 'admin', 'super_admin'], true)) {
             $roles[] = 'creators_only';
         }
 

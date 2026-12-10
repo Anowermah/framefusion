@@ -117,7 +117,11 @@ class SocialAuthenticationTest extends TestCase
         $provider->shouldReceive('user')->andThrow(new \Exception('Socialite simulated driver error'));
         Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
 
-        $response = $this->get(route('auth.google.callback', ['code' => 'mock_auth_code']));
+        $response = $this->withSession(['google_oauth_state' => 'valid-test-state'])
+            ->get(route('auth.google.callback', [
+                'code' => 'mock_auth_code',
+                'state' => 'valid-test-state',
+            ]));
 
         $this->assertAuthenticated();
         $response->assertRedirect(route('dashboard', absolute: false));
@@ -127,5 +131,26 @@ class SocialAuthenticationTest extends TestCase
             'google_id' => 'google-sub-987654',
             'name' => 'Native Fallback User',
         ]);
+    }
+
+    public function test_native_oauth_callback_rejects_invalid_state(): void
+    {
+        config(['services.google.client_id' => 'test-id']);
+        config(['services.google.client_secret' => 'test-secret']);
+        config(['services.google.redirect' => 'http://localhost/auth/google/callback']);
+
+        $provider = Mockery::mock('Laravel\Socialite\Two\GoogleProvider');
+        $provider->shouldReceive('user')->andThrow(new \Exception('Socialite simulated driver error'));
+        Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
+
+        $response = $this->withSession(['google_oauth_state' => 'expected-state'])
+            ->get(route('auth.google.callback', [
+                'code' => 'mock_auth_code',
+                'state' => 'tampered-state',
+            ]));
+
+        $this->assertGuest();
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHasErrors('email');
     }
 }

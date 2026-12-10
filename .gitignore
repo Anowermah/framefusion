@@ -29,3 +29,8 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+*.sql
+*.zip
+error_log
+public/error_log
+php.ini

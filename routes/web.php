@@ -30,21 +30,18 @@ Route::get('/remove-bg', [BackgroundRemoverController::class, 'index'])->name('t
 Route::get('/tools/bg-remover', fn () => redirect()->route('tools.bg-remover'));
 Route::get('/api/tools/frames-search', [BackgroundRemoverController::class, 'searchFrames'])->name('api.tools.frames-search')->middleware('throttle:60,1');
 
-// Campaign Details & Interactive Photo Editor
-Route::get('/campaigns/create', [CampaignController::class, 'create'])->name('campaigns.create');
-Route::post('/campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
-Route::get('/campaigns/{slug}', [CampaignController::class, 'show'])->name('campaigns.show');
-Route::get('/campaigns/{slug}/editor', [CampaignController::class, 'editor'])->name('campaigns.editor');
-Route::get('/campaigns/{slug}/og-image', [CampaignController::class, 'ogImage'])->name('campaigns.og-image');
-
-// Campaign Edit & Update (Requires Auth)
+// Campaign Create, Edit & Update (Requires Auth — static /create MUST come before /{slug})
 Route::middleware(['auth'])->group(function () {
-    Route::post('/stop-impersonating', [AdminController::class, 'stopImpersonating'])->name('admin.stop-impersonating');
-    Route::post('/phone/send-otp', [PhoneVerificationController::class, 'sendOtp'])->name('phone.send-otp')->middleware('throttle:5,1');
-    Route::post('/phone/verify-otp', [PhoneVerificationController::class, 'verifyOtp'])->name('phone.verify-otp')->middleware('throttle:10,1');
+    Route::get('/campaigns/create', [CampaignController::class, 'create'])->name('campaigns.create');
+    Route::post('/campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
     Route::get('/campaigns/{id}/edit', [CampaignController::class, 'edit'])->name('campaigns.edit');
     Route::post('/campaigns/{id}', [CampaignController::class, 'update'])->name('campaigns.update');
 });
+
+// Campaign Details & Interactive Photo Editor
+Route::get('/campaigns/{slug}', [CampaignController::class, 'show'])->name('campaigns.show');
+Route::get('/campaigns/{slug}/editor', [CampaignController::class, 'editor'])->name('campaigns.editor');
+Route::get('/campaigns/{slug}/og-image', [CampaignController::class, 'ogImage'])->name('campaigns.og-image');
 
 // Aliases & friendly redirects
 Route::get('/campaign/{slug}', fn ($slug) => redirect()->route('campaigns.show', ['slug' => $slug]));
@@ -135,35 +132,66 @@ Route::get('/robots.txt', function () {
 
 // Direct Storage & Uploaded Frames Handler (CPanel, LiteSpeed & Shared Hosting compatibility)
 Route::match(['get', 'head'], '/storage/{path}', function (string $path) {
-    // 1. Check storage/app/public
-    $appPublicFile = storage_path('app/public/'.$path);
-    if (file_exists($appPublicFile) && is_file($appPublicFile)) {
-        // Sync to public/storage so webserver can also serve it directly
-        $pubFile = public_path('storage/'.$path);
-        $pubDir = dirname($pubFile);
-        if (! file_exists($pubDir)) {
-            @mkdir($pubDir, 0755, true);
-        }
-        if (! file_exists($pubFile)) {
-            @copy($appPublicFile, $pubFile);
-            @chmod($pubFile, 0644);
-        }
-
-        return response()->file($appPublicFile, [
-            'Access-Control-Allow-Origin' => '*',
-            'Access-Control-Allow-Methods' => 'GET, HEAD, OPTIONS',
-            'Cache-Control' => 'public, max-age=604800',
-        ]);
+    // Reject path traversal, null bytes, hidden files, and executable extensions
+    if (
+        str_contains($path, '..') ||
+        str_contains($path, "\0") ||
+        str_contains($path, '\\') ||
+        preg_match('/(^|\/)\./', $path)
+    ) {
+        abort(403);
     }
 
-    // 2. Check public/storage
-    $publicStorageFile = public_path('storage/'.$path);
-    if (file_exists($publicStorageFile) && is_file($publicStorageFile)) {
-        return response()->file($publicStorageFile, [
-            'Access-Control-Allow-Origin' => '*',
-            'Access-Control-Allow-Methods' => 'GET, HEAD, OPTIONS',
-            'Cache-Control' => 'public, max-age=604800',
-        ]);
+    $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+    $blockedExtensions = ['php', 'phtml', 'phar', 'sh', 'env', 'sql', 'ini', 'htaccess', 'log', 'sqlite', 'db'];
+    if ($ext === '' || in_array($ext, $blockedExtensions, true)) {
+        abort(403);
+    }
+
+    // 1. Check storage/app/public safely using realpath boundary check
+    $appPublicBase = realpath(storage_path('app/public'));
+    if ($appPublicBase !== false) {
+        $appPublicFile = realpath($appPublicBase.DIRECTORY_SEPARATOR.$path);
+        if (
+            $appPublicFile !== false &&
+            str_starts_with($appPublicFile, $appPublicBase.DIRECTORY_SEPARATOR) &&
+            is_file($appPublicFile)
+        ) {
+            // Sync to public/storage so webserver can also serve it directly
+            $relativePath = ltrim(substr($appPublicFile, strlen($appPublicBase)), DIRECTORY_SEPARATOR);
+            $pubFile = public_path('storage'.DIRECTORY_SEPARATOR.$relativePath);
+            $pubDir = dirname($pubFile);
+            if (! file_exists($pubDir)) {
+                @mkdir($pubDir, 0755, true);
+            }
+            if (! file_exists($pubFile)) {
+                @copy($appPublicFile, $pubFile);
+                @chmod($pubFile, 0644);
+            }
+
+            return response()->file($appPublicFile, [
+                'Access-Control-Allow-Origin' => '*',
+                'Access-Control-Allow-Methods' => 'GET, HEAD, OPTIONS',
+                'Cache-Control' => 'public, max-age=604800',
+            ]);
+        }
+    }
+
+    // 2. Check public/storage safely using realpath boundary check
+    $publicStorageBase = realpath(public_path('storage'));
+    if ($publicStorageBase !== false) {
+        $publicStorageFile = realpath($publicStorageBase.DIRECTORY_SEPARATOR.$path);
+        if (
+            $publicStorageFile !== false &&
+            str_starts_with($publicStorageFile, $publicStorageBase.DIRECTORY_SEPARATOR) &&
+            is_file($publicStorageFile)
+        ) {
+            return response()->file($publicStorageFile, [
+                'Access-Control-Allow-Origin' => '*',
+                'Access-Control-Allow-Methods' => 'GET, HEAD, OPTIONS',
+                'Cache-Control' => 'public, max-age=604800',
+            ]);
+        }
     }
 
     abort(404);
@@ -177,18 +205,18 @@ Route::options('/storage/{path}', function () {
 })->where('path', '.*');
 
 // Campaign Actions (Guest & User)
-Route::get('/campaigns/{id}/supporters', [CampaignController::class, 'getSupporters'])->name('campaigns.supporters.list');
-Route::post('/campaigns/{id}/generate', [CampaignController::class, 'generate'])->name('campaigns.generate')->middleware('throttle:60,1');
-Route::post('/campaigns/{id}/supporters/{supporterId}/like', [CampaignController::class, 'likeSupporter'])->name('campaigns.supporters.like')->middleware('throttle:60,1');
-Route::post('/campaigns/{id}/supporters/{supporterId}/status', [CampaignController::class, 'updateSupporterStatus'])->name('campaigns.supporters.status')->middleware('auth');
-Route::delete('/campaigns/{id}/supporters/{supporterId}', [CampaignController::class, 'deleteSupporter'])->name('campaigns.supporters.delete')->middleware('auth');
-Route::post('/campaigns/{id}/save', [CampaignController::class, 'toggleSave'])->name('campaigns.save');
-Route::post('/campaigns/{id}/report', [CampaignController::class, 'report'])->name('campaigns.report');
+Route::get('/campaigns/{id}/supporters', [CampaignController::class, 'getSupporters'])->whereNumber('id')->name('campaigns.supporters.list');
+Route::post('/campaigns/{id}/generate', [CampaignController::class, 'generate'])->whereNumber('id')->name('campaigns.generate')->middleware('throttle:60,1');
+Route::post('/campaigns/{id}/supporters/{supporterId}/like', [CampaignController::class, 'likeSupporter'])->whereNumber(['id', 'supporterId'])->name('campaigns.supporters.like')->middleware('throttle:60,1');
+Route::post('/campaigns/{id}/supporters/{supporterId}/status', [CampaignController::class, 'updateSupporterStatus'])->whereNumber(['id', 'supporterId'])->name('campaigns.supporters.status')->middleware('auth');
+Route::delete('/campaigns/{id}/supporters/{supporterId}', [CampaignController::class, 'deleteSupporter'])->whereNumber(['id', 'supporterId'])->name('campaigns.supporters.delete')->middleware('auth');
+Route::post('/campaigns/{id}/save', [CampaignController::class, 'toggleSave'])->whereNumber('id')->name('campaigns.save')->middleware('throttle:60,1');
+Route::post('/campaigns/{id}/report', [CampaignController::class, 'report'])->whereNumber('id')->name('campaigns.report')->middleware('throttle:20,1');
 
 // Advertisement Tracking & Public Actions
-Route::post('/ads/{id}/impression', [AdvertisementController::class, 'recordImpression'])->name('ads.impression');
-Route::post('/ads/{id}/click', [AdvertisementController::class, 'recordClick'])->name('ads.click');
-Route::get('/ads/{id}/go', [AdvertisementController::class, 'clickRedirect'])->name('ads.redirect');
+Route::post('/ads/{id}/impression', [AdvertisementController::class, 'recordImpression'])->whereNumber('id')->name('ads.impression')->middleware('throttle:120,1');
+Route::post('/ads/{id}/click', [AdvertisementController::class, 'recordClick'])->whereNumber('id')->name('ads.click')->middleware('throttle:120,1');
+Route::get('/ads/{id}/go', [AdvertisementController::class, 'clickRedirect'])->whereNumber('id')->name('ads.redirect');
 
 // Static Pages
 Route::get('/about', [StaticPageController::class, 'about'])->name('about');
@@ -250,12 +278,12 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/settings', [AdminController::class, 'settings'])->name('admin.settings');
     Route::post('/settings', [AdminController::class, 'updateSettings'])->name('admin.settings.update');
 
-    // Hero Event Slides Management
+    // Hero Event Slides Management (static /reorder MUST come before /{id})
     Route::post('/hero-slides', [AdminController::class, 'storeHeroSlide'])->name('admin.hero-slides.store');
-    Route::post('/hero-slides/{id}', [AdminController::class, 'updateHeroSlide'])->name('admin.hero-slides.update');
-    Route::post('/hero-slides/{id}/toggle', [AdminController::class, 'toggleHeroSlide'])->name('admin.hero-slides.toggle');
     Route::post('/hero-slides/reorder', [AdminController::class, 'reorderHeroSlides'])->name('admin.hero-slides.reorder');
-    Route::delete('/hero-slides/{id}', [AdminController::class, 'destroyHeroSlide'])->name('admin.hero-slides.destroy');
+    Route::post('/hero-slides/{id}', [AdminController::class, 'updateHeroSlide'])->whereNumber('id')->name('admin.hero-slides.update');
+    Route::post('/hero-slides/{id}/toggle', [AdminController::class, 'toggleHeroSlide'])->whereNumber('id')->name('admin.hero-slides.toggle');
+    Route::delete('/hero-slides/{id}', [AdminController::class, 'destroyHeroSlide'])->whereNumber('id')->name('admin.hero-slides.destroy');
 
     // Advertisements Management
     Route::get('/advertisements', [AdvertisementController::class, 'index'])->name('admin.advertisements');

@@ -81,16 +81,19 @@ class CampaignSupporter extends Model
                 });
             } else {
                 \Illuminate\Support\Facades\Schema::table('campaign_supporters', function (\Illuminate\Database\Schema\Blueprint $table) {
-                    if (!\Illuminate\Support\Facades\Schema::hasColumn('campaign_supporters', 'photo_url')) {
+                    if (! \Illuminate\Support\Facades\Schema::hasColumn('campaign_supporters', 'supporter_name')) {
+                        $table->string('supporter_name')->nullable();
+                    }
+                    if (! \Illuminate\Support\Facades\Schema::hasColumn('campaign_supporters', 'photo_url')) {
                         $table->string('photo_url', 500)->nullable();
                     }
-                    if (!\Illuminate\Support\Facades\Schema::hasColumn('campaign_supporters', 'status')) {
+                    if (! \Illuminate\Support\Facades\Schema::hasColumn('campaign_supporters', 'status')) {
                         $table->string('status', 50)->default('published')->index();
                     }
-                    if (!\Illuminate\Support\Facades\Schema::hasColumn('campaign_supporters', 'likes_count')) {
+                    if (! \Illuminate\Support\Facades\Schema::hasColumn('campaign_supporters', 'likes_count')) {
                         $table->integer('likes_count')->default(0);
                     }
-                    if (!\Illuminate\Support\Facades\Schema::hasColumn('campaign_supporters', 'is_featured')) {
+                    if (! \Illuminate\Support\Facades\Schema::hasColumn('campaign_supporters', 'is_featured')) {
                         $table->boolean('is_featured')->default(false);
                     }
                 });

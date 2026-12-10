@@ -27,7 +27,7 @@ class PhoneVerificationController extends Controller
      */
     public function sendOtp(Request $request, SmsService $smsService)
     {
-        if (PlatformSetting::get('enable_sms_verification', '1') !== '1') {
+        if (! filter_var(PlatformSetting::get('enable_sms_verification', true), FILTER_VALIDATE_BOOLEAN)) {
             return back()->with('error', 'SMS ভেরিফিকেশন বর্তমানে সুপার অ্যাডমিন দ্বারা বন্ধ রাখা হয়েছে।');
         }
 
@@ -84,7 +84,7 @@ class PhoneVerificationController extends Controller
             return back()->with('error', 'OTP কোডের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে নতুন কোড পাঠান।');
         }
 
-        if ($request->otp !== $user->phone_otp) {
+        if (! hash_equals((string) $user->phone_otp, (string) $request->otp)) {
             return back()->with('error', 'ভুল OTP কোড দিয়েছেন। অনুগ্রহ করে সঠিক কোড দিন।');
         }
 

@@ -8,8 +8,10 @@ use App\Models\CampaignSupporter;
 use App\Models\CampaignType;
 use App\Models\Category;
 use App\Models\GeneratedPhoto;
+use App\Models\PlatformSetting;
 use App\Models\Report;
 use App\Models\SavedCampaign;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -129,6 +131,11 @@ class CampaignController extends Controller
             ->where('slug', $slug)
             ->firstOrFail();
 
+        $isOwnerOrAdmin = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->isAdmin());
+        if (($campaign->status !== 'published' || $campaign->visibility === 'private') && ! $isOwnerOrAdmin) {
+            abort(404);
+        }
+
         // Increment view count
         $campaign->increment('views_count');
 
@@ -175,7 +182,7 @@ class CampaignController extends Controller
                 });
 
             // Creator or Admin can review pending photos
-            $isAuthorizedManager = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->role === 'admin');
+            $isAuthorizedManager = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->isAdmin());
             if ($isAuthorizedManager) {
                 $pendingSupporters = CampaignSupporter::where('campaign_id', $campaign->id)
                     ->where('status', 'pending')
@@ -207,7 +214,7 @@ class CampaignController extends Controller
             ]),
             'showcaseSupporters' => $showcaseSupporters,
             'pendingSupporters' => $pendingSupporters,
-            'canManageShowcase' => Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->role === 'admin'),
+            'canManageShowcase' => Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->isAdmin()),
             'relatedCampaigns' => $relatedCampaigns,
         ]);
     }
@@ -224,6 +231,11 @@ class CampaignController extends Controller
         $campaign = Campaign::with($with)
             ->where('slug', $slug)
             ->firstOrFail();
+
+        $isOwnerOrAdmin = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->isAdmin());
+        if (($campaign->status !== 'published' || $campaign->visibility === 'private') && ! $isOwnerOrAdmin) {
+            abort(404);
+        }
 
         return Inertia::render('Campaigns/Editor', [
             'campaign' => $campaign,
@@ -450,6 +462,14 @@ class CampaignController extends Controller
 
             // Ensure campaign_supporters table and columns exist (web requests only)
             if (! app()->runningInConsole() && ! app()->environment('testing') && Schema::hasTable('campaign_supporters')) {
+                if (! Schema::hasColumn('campaign_supporters', 'supporter_name')) {
+                    try {
+                        Schema::table('campaign_supporters', function (Blueprint $table) {
+                            $table->string('supporter_name')->nullable();
+                        });
+                    } catch (\Throwable $e) {
+                    }
+                }
                 if (! Schema::hasColumn('campaign_supporters', 'photo_url')) {
                     try {
                         Schema::table('campaign_supporters', function (Blueprint $table) {
@@ -481,29 +501,34 @@ class CampaignController extends Controller
                 $storageDir = storage_path('app/public/supporters');
 
                 if (! is_dir($pubDir)) {
-                    @mkdir($pubDir, 0777, true);
+                    @mkdir($pubDir, 0755, true);
                 }
                 if (! is_dir($storageDir)) {
-                    @mkdir($storageDir, 0777, true);
+                    @mkdir($storageDir, 0755, true);
                 }
 
                 // 1. Handle uploaded binary file directly (FormData priority)
                 if ($request->hasFile('framed_photo') && $request->file('framed_photo')->isValid()) {
                     try {
                         $file = $request->file('framed_photo');
-                        $ext = strtolower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'jpg');
-                        if (! in_array($ext, ['png', 'jpg', 'jpeg', 'webp'])) {
-                            $ext = 'jpg';
-                        }
-                        $filename = time().'_'.uniqid().'.'.$ext;
+                        $mime = (string) $file->getMimeType();
+                        if ($file->getSize() <= 8 * 1024 * 1024 && in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true)) {
+                            $ext = match ($mime) {
+                                'image/png' => 'png',
+                                'image/webp' => 'webp',
+                                default => 'jpg',
+                            };
+                            $filename = time().'_'.uniqid().'.'.$ext;
 
-                        $file->storeAs('supporters', $filename, 'public');
+                            $file->storeAs('supporters', $filename, 'public');
 
-                        $storedPath = storage_path('app/public/supporters/'.$filename);
-                        if (file_exists($storedPath)) {
-                            @copy($storedPath, $pubDir.'/'.$filename);
+                            $storedPath = storage_path('app/public/supporters/'.$filename);
+                            if (file_exists($storedPath)) {
+                                @copy($storedPath, $pubDir.'/'.$filename);
+                                @chmod($pubDir.'/'.$filename, 0644);
+                            }
+                            $photoUrl = '/storage/supporters/'.$filename;
                         }
-                        $photoUrl = '/storage/supporters/'.$filename;
                     } catch (\Throwable $uploadErr) {
                         Log::warning('Supporter file upload error: '.$uploadErr->getMessage());
                     }
@@ -512,26 +537,32 @@ class CampaignController extends Controller
                 // 2. Fallback to base64 string if file upload didn't produce photoUrl
                 if (! $photoUrl && $request->filled('framed_photo_base64')) {
                     try {
-                        $base64 = $request->input('framed_photo_base64');
-                        $ext = 'jpg';
-                        $data = $base64;
-                        if (str_contains($base64, ';base64,')) {
-                            [$header, $bodyData] = explode(';base64,', $base64, 2);
-                            if (preg_match('/data:image\/(\w+)/', $header, $typeMatch)) {
-                                $ext = strtolower($typeMatch[1]);
+                        $base64 = (string) $request->input('framed_photo_base64');
+                        if (strlen($base64) <= 12 * 1024 * 1024) {
+                            $data = $base64;
+                            if (str_contains($base64, ';base64,')) {
+                                [, $bodyData] = explode(';base64,', $base64, 2);
+                                $data = $bodyData;
                             }
-                            $data = $bodyData;
-                        }
-                        if (! in_array($ext, ['png', 'jpg', 'jpeg', 'webp'])) {
-                            $ext = 'jpg';
-                        }
-                        $data = str_replace(' ', '+', $data);
-                        $decoded = base64_decode($data);
-                        if ($decoded) {
-                            $filename = time().'_'.uniqid().'.'.$ext;
-                            @file_put_contents($pubDir.'/'.$filename, $decoded);
-                            @file_put_contents($storageDir.'/'.$filename, $decoded);
-                            $photoUrl = '/storage/supporters/'.$filename;
+                            $data = str_replace(' ', '+', $data);
+                            $decoded = base64_decode($data, true);
+                            if ($decoded !== false && strlen($decoded) <= 8 * 1024 * 1024) {
+                                $imgInfo = @getimagesizefromstring($decoded);
+                                $mime = is_array($imgInfo) ? ($imgInfo['mime'] ?? '') : '';
+                                if (in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true)) {
+                                    $ext = match ($mime) {
+                                        'image/png' => 'png',
+                                        'image/webp' => 'webp',
+                                        default => 'jpg',
+                                    };
+                                    $filename = time().'_'.uniqid().'.'.$ext;
+                                    @file_put_contents($pubDir.'/'.$filename, $decoded);
+                                    @chmod($pubDir.'/'.$filename, 0644);
+                                    @file_put_contents($storageDir.'/'.$filename, $decoded);
+                                    @chmod($storageDir.'/'.$filename, 0644);
+                                    $photoUrl = '/storage/supporters/'.$filename;
+                                }
+                            }
                         }
                     } catch (\Throwable $b64Err) {
                         Log::warning('Supporter base64 upload error: '.$b64Err->getMessage());
@@ -621,7 +652,7 @@ class CampaignController extends Controller
     public function updateSupporterStatus(Request $request, int $id, int $supporterId)
     {
         $campaign = Campaign::findOrFail($id);
-        $isAuthorized = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->role === 'admin');
+        $isAuthorized = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->isAdmin());
 
         if (! $isAuthorized) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
@@ -647,7 +678,7 @@ class CampaignController extends Controller
     public function deleteSupporter(Request $request, int $id, int $supporterId)
     {
         $campaign = Campaign::findOrFail($id);
-        $isAuthorized = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->role === 'admin');
+        $isAuthorized = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->isAdmin());
 
         if (! $isAuthorized) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
@@ -876,7 +907,7 @@ class CampaignController extends Controller
             ? Campaign::with(['primaryFrame', 'frames', 'category'])->findOrFail((int) $id)
             : Campaign::with(['primaryFrame', 'frames', 'category'])->where('slug', $id)->firstOrFail();
 
-        if (Auth::id() !== $campaign->creator_id && Auth::user()->role !== 'admin') {
+        if (Auth::id() !== $campaign->creator_id && ! Auth::user()->isAdmin()) {
             abort(403, 'Unauthorized. You can only edit your own campaigns.');
         }
 
@@ -903,7 +934,7 @@ class CampaignController extends Controller
             ? Campaign::with('primaryFrame')->findOrFail((int) $id)
             : Campaign::with('primaryFrame')->where('slug', $id)->firstOrFail();
 
-        if (Auth::id() !== $campaign->creator_id && Auth::user()->role !== 'admin') {
+        if (Auth::id() !== $campaign->creator_id && ! Auth::user()->isAdmin()) {
             abort(403, 'Unauthorized.');
         }
 

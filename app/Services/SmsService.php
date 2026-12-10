@@ -29,16 +29,19 @@ class SmsService
      */
     public function send(string $phone, string $message): bool
     {
-        $apiKey = PlatformSetting::get('bulksms_api_key') ?: config('services.bulksmsbd.api_key', 'sThC5XMLGZIXN4OdM3OW');
-        $senderId = PlatformSetting::get('bulksms_sender_id') ?: config('services.bulksmsbd.sender_id', 'sThC5XMLGZIXN4OdM3OW');
+        $apiKey = PlatformSetting::get('bulksms_api_key') ?: config('services.bulksmsbd.api_key');
+        $senderId = PlatformSetting::get('bulksms_sender_id') ?: config('services.bulksmsbd.sender_id');
+        $apiUrl = (string) config('services.bulksmsbd.url', 'https://bulksmsbd.net/api/smsapi');
         $number = self::normalizeBdNumber($phone);
 
         if (empty($apiKey) || empty($senderId) || empty($number)) {
+            Log::warning('BulkSMSBD configuration missing: set BULKSMSBD_API_KEY and BULKSMSBD_SENDER_ID.');
+
             return false;
         }
 
         try {
-            $response = Http::timeout(10)->get('http://bulksmsbd.net/api/smsapi', [
+            $response = Http::timeout(10)->get($apiUrl, [
                 'api_key' => $apiKey,
                 'type' => 'text',
                 'number' => $number,

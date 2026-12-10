@@ -204,10 +204,11 @@ class AiStudioController extends Controller
                 . $langInstruction . " "
                 . (!empty($titlesStr) ? "The user's query matched these available frames: {$titlesStr}. Mention that they can pick one below to start." : "Encourage them to explore popular categories or describe their occasion.");
 
-            $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={$apiKey}";
+            $model = (string) config('services.gemini.model', 'gemini-2.5-flash');
+            $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent";
 
-            $response = Http::timeout(3.5)
-                ->withoutVerifying()
+            $response = Http::timeout(6)
+                ->withHeaders(['x-goog-api-key' => $apiKey])
                 ->post($url, [
                     'contents' => [
                         [

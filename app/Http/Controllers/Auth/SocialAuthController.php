@@ -98,6 +98,14 @@ class SocialAuthController extends Controller
 
             // If Socialite was not available or didn't fetch user, use native token exchange
             if (empty($googleEmail)) {
+                $expectedState = (string) ($request->session()->pull('google_oauth_state') ?? $request->session()->pull('state') ?? '');
+                $providedState = (string) $request->query('state', '');
+                if ($expectedState === '' || $providedState === '' || ! hash_equals($expectedState, $providedState)) {
+                    return redirect()->route('login')->withErrors([
+                        'email' => 'Invalid OAuth state. Please try signing in with Google again.',
+                    ]);
+                }
+
                 $code = $request->query('code');
                 if (empty($code)) {
                     $errorDesc = $request->query('error_description') ?? $request->query('error') ?? 'Google authorization was cancelled.';
@@ -145,12 +153,24 @@ class SocialAuthController extends Controller
                 ]);
             }
 
-            // Find user by google_id or email
-            $user = User::where('google_id', $googleId)
-                ->orWhere('email', $googleEmail)
+            // Find user by google_id (when non-empty) or email
+            $user = User::query()
+                ->where(function ($query) use ($googleId, $googleEmail) {
+                    if (! empty($googleId)) {
+                        $query->where('google_id', $googleId)
+                            ->orWhere('email', $googleEmail);
+                    } else {
+                        $query->where('email', $googleEmail);
+                    }
+                })
                 ->first();
 
             if ($user) {
+                if ($user->status === 'suspended') {
+                    return redirect()->route('login')->withErrors([
+                        'email' => 'Your account has been suspended. Please contact support.',
+                    ]);
+                }
                 // Link Google ID if not already set
                 if (empty($user->google_id) && !empty($googleId)) {
                     $user->google_id = $googleId;

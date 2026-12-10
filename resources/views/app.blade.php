@@ -156,7 +156,6 @@
             {!! json_encode($schemaData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
             </script>
         @endif
-
         <!-- Google Fonts: Inter, Hind Siliguri, Noto Serif Bengali, Anek Bangla, Tiro Bangla (Non-blocking Asynchronous) -->
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

@@ -40,7 +40,18 @@ return [
         'client_secret' => env('GOOGLE_CLIENT_SECRET') ? trim(env('GOOGLE_CLIENT_SECRET'), " \t\n\r\0\x0B\"'") : null,
         'redirect' => env('GOOGLE_REDIRECT_URI')
             ? trim(env('GOOGLE_REDIRECT_URI'), " \t\n\r\0\x0B\"'")
-            : (env('APP_URL') ? rtrim(trim(env('APP_URL'), " \t\n\r\0\x0B\"'"), '/') . '/auth/google/callback' : '/auth/google/callback'),
+            : (env('APP_URL') ? rtrim(trim(env('APP_URL'), " \t\n\r\0\x0B\"'"), '/').'/auth/google/callback' : '/auth/google/callback'),
+    ],
+
+    'bulksmsbd' => [
+        'api_key' => env('BULKSMSBD_API_KEY'),
+        'sender_id' => env('BULKSMSBD_SENDER_ID'),
+        'url' => env('BULKSMSBD_API_URL', 'https://bulksmsbd.net/api/smsapi'),
+    ],
+
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
     ],
 
 ];

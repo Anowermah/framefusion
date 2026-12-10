@@ -4,11 +4,24 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
 class PlatformSetting extends Model
 {
     use HasFactory;
+
+    private const CACHE_KEY = 'platform_settings_all_map';
+
+    /** @var array<string, mixed>|null */
+    private static ?array $memoryCache = null;
+
+    /** @var list<string> */
+    public const SENSITIVE_KEYS = [
+        'gemini_api_key',
+        'bulksms_api_key',
+        'bulksms_sender_id',
+    ];
 
     protected $fillable = [
         'key',
@@ -94,30 +107,73 @@ class PlatformSetting extends Model
             'gemini_api_key' => '',
             'ai_auto_center_enabled' => true,
             'enable_ai_bg_removal' => true,
+            'enable_sms_verification' => true,
         ];
+    }
+
+    public static function clearCache(): void
+    {
+        static::$memoryCache = null;
+        try {
+            Cache::forget(self::CACHE_KEY);
+        } catch (\Throwable $e) {
+            // Ignore cache driver errors
+        }
+    }
+
+    /**
+     * Load raw saved settings from database (cached outside unit tests).
+     *
+     * @return array<string, mixed>
+     */
+    private static function savedKeyMap(): array
+    {
+        $useCache = ! app()->runningUnitTests();
+
+        if ($useCache && static::$memoryCache !== null) {
+            return static::$memoryCache;
+        }
+
+        $loader = function (): array {
+            if (! Schema::hasTable('platform_settings')) {
+                return [];
+            }
+
+            $map = [];
+            $saved = static::all();
+            foreach ($saved as $item) {
+                $map[$item->key] = match ($item->type) {
+                    'boolean' => filter_var($item->value, FILTER_VALIDATE_BOOLEAN),
+                    'integer' => (int) $item->value,
+                    'json' => json_decode($item->value, true),
+                    default => $item->value,
+                };
+            }
+
+            return $map;
+        };
+
+        try {
+            $loaded = $useCache ? Cache::remember(self::CACHE_KEY, 300, $loader) : $loader();
+            if ($useCache) {
+                static::$memoryCache = $loaded;
+            }
+
+            return $loaded;
+        } catch (\Throwable $e) {
+            return [];
+        }
     }
 
     public static function get(string $key, $default = null)
     {
-        try {
-            if (! Schema::hasTable('platform_settings')) {
-                return $default ?? (static::defaults()[$key] ?? null);
-            }
+        $saved = static::savedKeyMap();
 
-            $setting = static::where('key', $key)->first();
-            if (! $setting) {
-                return $default ?? (static::defaults()[$key] ?? null);
-            }
-
-            return match ($setting->type) {
-                'boolean' => filter_var($setting->value, FILTER_VALIDATE_BOOLEAN),
-                'integer' => (int) $setting->value,
-                'json' => json_decode($setting->value, true),
-                default => $setting->value,
-            };
-        } catch (\Throwable $e) {
-            return $default ?? (static::defaults()[$key] ?? null);
+        if (array_key_exists($key, $saved)) {
+            return $saved[$key];
         }
+
+        return $default ?? (static::defaults()[$key] ?? null);
     }
 
     public static function set(string $key, $value, ?string $type = null)
@@ -137,10 +193,14 @@ class PlatformSetting extends Model
                 default => (string) $value,
             };
 
-            return static::updateOrCreate(
+            $record = static::updateOrCreate(
                 ['key' => $key],
                 ['value' => $storedValue, 'type' => $type]
             );
+
+            static::clearCache();
+
+            return $record;
         } catch (\Throwable $e) {
             return null;
         }
@@ -148,26 +208,27 @@ class PlatformSetting extends Model
 
     public static function allKeyMap(): array
     {
-        $defaults = static::defaults();
+        return array_merge(static::defaults(), static::savedKeyMap());
+    }
 
-        try {
-            if (! Schema::hasTable('platform_settings')) {
-                return $defaults;
+    /**
+     * Return platform settings safe to expose to unauthenticated frontend clients.
+     *
+     * @return array<string, mixed>
+     */
+    public static function publicKeyMap(): array
+    {
+        $settings = static::allKeyMap();
+
+        foreach (array_keys($settings) as $key) {
+            if (
+                in_array($key, self::SENSITIVE_KEYS, true) ||
+                preg_match('/(api_key|secret|password|token)/i', (string) $key)
+            ) {
+                unset($settings[$key]);
             }
-
-            $saved = static::all();
-            foreach ($saved as $item) {
-                $defaults[$item->key] = match ($item->type) {
-                    'boolean' => filter_var($item->value, FILTER_VALIDATE_BOOLEAN),
-                    'integer' => (int) $item->value,
-                    'json' => json_decode($item->value, true),
-                    default => $item->value,
-                };
-            }
-
-            return $defaults;
-        } catch (\Throwable $e) {
-            return $defaults;
         }
+
+        return $settings;
     }
 }

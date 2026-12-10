@@ -44,10 +44,9 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
-            'platform_settings' => fn () => PlatformSetting::allKeyMap(),
+            'platform_settings' => fn () => PlatformSetting::publicKeyMap(),
             'active_ads' => function () use ($request) {
                 try {
-                    Advertisement::ensureTableExists();
                     if (! Schema::hasTable('advertisements')) {
                         return (object) [];
                     }

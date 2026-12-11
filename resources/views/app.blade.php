@@ -104,10 +104,16 @@
             <meta name="twitter:creator" content="{{ $twitterHandle }}">
         @endif
 
-        <!-- Favicon -->
+        <!-- Favicon & PWA Manifest -->
+        <link rel="manifest" href="/manifest.webmanifest">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+        <meta name="apple-mobile-web-app-title" content="{{ $siteName }}">
         <link rel="icon" type="image/x-icon" href="{{ $faviconUrl }}">
         <link rel="icon" type="image/svg+xml" href="/favicon.svg">
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+        <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
         <link rel="shortcut icon" href="{{ $faviconUrl }}">
         <meta name="theme-color" content="{{ \App\Models\PlatformSetting::get('primary_color', '#635BFF') }}">
@@ -235,5 +241,14 @@
 
         <!-- Custom Footer Scripts (Admin Database) -->
         {!! \App\Models\PlatformSetting::get('custom_footer_scripts', '') !!}
+
+        <!-- PWA Service Worker Registration -->
+        <script>
+            if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+                window.addEventListener('load', function () {
+                    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+                });
+            }
+        </script>
     </body>
 </html>

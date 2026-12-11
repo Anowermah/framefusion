@@ -7,6 +7,7 @@ import AiChatWidget from '@/Components/AiChatWidget';
 import AdSlot from '@/Components/AdSlot';
 import AdPopupModal from '@/Components/AdPopupModal';
 import StickyFooterAd from '@/Components/StickyFooterAd';
+import PwaInstallBanner from '@/Components/PwaInstallBanner';
 import { Megaphone, X } from 'lucide-react';
 
 interface MainLayoutProps {
@@ -70,6 +71,9 @@ export default function MainLayout({ children }: MainLayoutProps) {
                     <StickyFooterAd />
                 </>
             )}
+
+            {/* PWA Install & Offline Banner */}
+            <PwaInstallBanner />
         </div>
     );
 }

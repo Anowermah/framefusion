@@ -248,10 +248,14 @@ class AdminController extends Controller implements HasMiddleware
         $query = User::withCount($withCount)->latest();
 
         if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
+            $hasPhone = Schema::hasColumn('users', 'phone');
+            $query->where(function ($q) use ($search, $hasPhone) {
                 $q->where('name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
                     ->orWhere('username', 'like', "%{$search}%");
+                if ($hasPhone) {
+                    $q->orWhere('phone', 'like', "%{$search}%");
+                }
             });
         }
 
@@ -265,8 +269,16 @@ class AdminController extends Controller implements HasMiddleware
 
         $users = $query->paginate(15)->withQueryString();
 
+        $summary = [
+            'total' => User::count(),
+            'active' => Schema::hasColumn('users', 'status') ? User::where('status', 'active')->count() : User::count(),
+            'suspended' => Schema::hasColumn('users', 'status') ? User::where('status', 'suspended')->count() : 0,
+            'verified' => Schema::hasColumn('users', 'is_verified') ? User::where('is_verified', true)->count() : 0,
+        ];
+
         return Inertia::render('Admin/Users', [
             'users' => $users,
+            'summary' => $summary,
             'filters' => $request->only(['search', 'role', 'status']),
         ]);
     }
@@ -1037,7 +1049,7 @@ class AdminController extends Controller implements HasMiddleware
             'bio' => 'nullable|string|max:500',
         ]);
 
-        if (isset($validated['phone']) && $validated['phone'] !== $targetUser->phone) {
+        if (array_key_exists('phone', $validated) && $validated['phone'] !== $targetUser->phone) {
             $validated['phone_verified_at'] = null;
         }
 

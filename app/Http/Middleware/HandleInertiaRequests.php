@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Advertisement;
 use App\Models\Campaign;
 use App\Models\PlatformSetting;
+use App\Models\Report;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
@@ -45,6 +46,21 @@ class HandleInertiaRequests extends Middleware
                 'error' => fn () => $request->session()->get('error'),
             ],
             'platform_settings' => fn () => PlatformSetting::publicKeyMap(),
+            'admin_badges' => function () use ($request) {
+                $user = $request->user();
+                if (! $user || ! $user->isAdmin() || ! $request->is('admin', 'admin/*')) {
+                    return null;
+                }
+
+                try {
+                    return [
+                        'pendingReports' => Schema::hasTable('reports') ? Report::where('status', 'pending')->count() : 0,
+                        'pendingCampaigns' => Schema::hasTable('campaigns') ? Campaign::where('status', 'pending')->count() : 0,
+                    ];
+                } catch (\Throwable $e) {
+                    return ['pendingReports' => 0, 'pendingCampaigns' => 0];
+                }
+            },
             'active_ads' => function () use ($request) {
                 try {
                     if (! Schema::hasTable('advertisements')) {

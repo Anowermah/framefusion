@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Advertisement;
 use App\Models\Campaign;
 use App\Models\CampaignType;
 use App\Models\Category;
@@ -16,7 +17,9 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -42,30 +45,195 @@ class AdminController extends Controller implements HasMiddleware
      */
     public function index()
     {
+        $todayStart = now()->startOfDay();
+        $weekStart = now()->subDays(6)->startOfDay();
+
         $totalUsers = User::count();
+        $newUsersToday = User::where('created_at', '>=', $todayStart)->count();
+        $newUsersWeek = User::where('created_at', '>=', $weekStart)->count();
+        $verifiedUsers = Schema::hasColumn('users', 'is_verified') ? User::where('is_verified', true)->count() : 0;
+        $suspendedUsers = Schema::hasColumn('users', 'status') ? User::where('status', 'suspended')->count() : 0;
+
         $totalCampaigns = Campaign::count();
+        $publishedCampaigns = Campaign::where('status', 'published')->count();
+        $pendingCampaigns = Campaign::where('status', 'pending')->count();
+        $draftCampaigns = Campaign::where('status', 'draft')->count();
+        $featuredCampaigns = Campaign::where('is_featured', true)->count();
+        $trendingCampaigns = Campaign::where('is_trending', true)->count();
+
         $totalPhotos = Schema::hasTable('generated_photos') ? GeneratedPhoto::count() : 0;
         $pendingReports = Schema::hasTable('reports') ? Report::where('status', 'pending')->count() : 0;
         $totalSupporters = (int) (Campaign::sum('supporters_count') ?? 0);
+        $totalViews = (int) (Campaign::sum('views_count') ?? 0);
 
-        $recentUsers = User::latest()->take(6)->get();
-        $recentCampaigns = Campaign::with('creator')->latest()->take(6)->get();
+        $totalCategories = Schema::hasTable('categories') ? Category::count() : 0;
+        $totalCampaignTypes = Schema::hasTable('campaign_types') ? CampaignType::count() : 0;
+        $activeAds = Schema::hasTable('advertisements') ? Advertisement::where('is_active', true)->count() : 0;
+        $totalAdClicks = Schema::hasTable('advertisements') ? (int) (Advertisement::sum('clicks_count') ?? 0) : 0;
+        $activeHeroSlides = Schema::hasTable('hero_slides') ? HeroSlide::where('is_active', true)->count() : 0;
+
+        $todayVisitors = 0;
+        $last7DaysVisitors = 0;
+        $totalPageViews = 0;
+        $dailyVisitors = [];
+
+        if (Schema::hasTable('site_visits')) {
+            $todayDate = now()->toDateString();
+            $last7Date = now()->subDays(6)->toDateString();
+
+            $todayVisitors = SiteVisit::where('visit_date', $todayDate)->distinct('visitor_hash')->count('visitor_hash');
+            $last7DaysVisitors = SiteVisit::where('visit_date', '>=', $last7Date)->distinct('visitor_hash')->count('visitor_hash');
+            $totalPageViews = (int) SiteVisit::sum('hits');
+
+            $rawTrend = SiteVisit::where('visit_date', '>=', $last7Date)
+                ->selectRaw('visit_date, COUNT(DISTINCT visitor_hash) as visitors, SUM(hits) as views')
+                ->groupBy('visit_date')
+                ->orderBy('visit_date')
+                ->get()
+                ->keyBy('visit_date');
+
+            for ($i = 6; $i >= 0; $i--) {
+                $d = now()->subDays($i);
+                $key = $d->toDateString();
+                $row = $rawTrend->get($key);
+                $dailyVisitors[] = [
+                    'date' => $d->format('M d'),
+                    'visitors' => $row ? (int) $row->visitors : 0,
+                    'views' => $row ? (int) $row->views : 0,
+                ];
+            }
+        }
+
+        $recentUsers = User::withCount('campaigns')->latest()->take(6)->get();
+        $recentCampaigns = Campaign::with(['creator', 'category'])->latest()->take(6)->get();
         $recentReports = Schema::hasTable('reports')
             ? Report::with(['campaign', 'reporter'])->latest()->take(6)->get()
             : collect([]);
 
+        $allSettings = PlatformSetting::allKeyMap();
+        $quickSettings = [
+            'maintenance_mode' => (bool) ($allSettings['maintenance_mode'] ?? false),
+            'allow_guest_downloads' => (bool) ($allSettings['allow_guest_downloads'] ?? true),
+            'require_campaign_approval' => (bool) ($allSettings['require_campaign_approval'] ?? false),
+            'enable_sms_verification' => (bool) ($allSettings['enable_sms_verification'] ?? true),
+            'ai_assistant_enabled' => (bool) ($allSettings['ai_assistant_enabled'] ?? true),
+            'enable_ai_bg_removal' => (bool) ($allSettings['enable_ai_bg_removal'] ?? true),
+            'hero_slider_enabled' => (bool) ($allSettings['hero_slider_enabled'] ?? true),
+            'google_login_enabled' => (bool) ($allSettings['google_login_enabled'] ?? true),
+            'announcement_enabled' => (bool) ($allSettings['announcement_enabled'] ?? false),
+            'announcement_text' => (string) ($allSettings['announcement_text'] ?? ''),
+        ];
+
+        $requiredTables = ['users', 'campaigns', 'categories', 'campaign_supporters', 'platform_settings', 'reports', 'site_visits', 'advertisements', 'hero_slides'];
+        $missingTables = array_values(array_filter($requiredTables, fn (string $t): bool => ! Schema::hasTable($t)));
+
         return Inertia::render('Admin/Overview', [
             'stats' => [
                 'totalUsers' => $totalUsers,
+                'newUsersToday' => $newUsersToday,
+                'newUsersWeek' => $newUsersWeek,
+                'verifiedUsers' => $verifiedUsers,
+                'suspendedUsers' => $suspendedUsers,
                 'totalCampaigns' => $totalCampaigns,
+                'publishedCampaigns' => $publishedCampaigns,
+                'pendingCampaigns' => $pendingCampaigns,
+                'draftCampaigns' => $draftCampaigns,
+                'featuredCampaigns' => $featuredCampaigns,
+                'trendingCampaigns' => $trendingCampaigns,
                 'totalPhotos' => $totalPhotos,
                 'pendingReports' => $pendingReports,
                 'totalSupporters' => $totalSupporters,
+                'totalViews' => $totalViews,
+                'totalCategories' => $totalCategories,
+                'totalCampaignTypes' => $totalCampaignTypes,
+                'activeAds' => $activeAds,
+                'totalAdClicks' => $totalAdClicks,
+                'activeHeroSlides' => $activeHeroSlides,
+                'todayVisitors' => $todayVisitors,
+                'last7DaysVisitors' => $last7DaysVisitors,
+                'totalPageViews' => $totalPageViews,
+            ],
+            'dailyVisitors' => $dailyVisitors,
+            'quickSettings' => $quickSettings,
+            'systemHealth' => [
+                'phpVersion' => PHP_VERSION,
+                'laravelVersion' => app()->version(),
+                'appEnv' => (string) config('app.env', 'production'),
+                'appDebug' => (bool) config('app.debug', false),
+                'missingTables' => $missingTables,
             ],
             'recentUsers' => $recentUsers,
             'recentCampaigns' => $recentCampaigns,
             'recentReports' => $recentReports,
         ]);
+    }
+
+    /**
+     * One-click toggle for core platform switches from the Super Admin Overview
+     */
+    public function quickToggleSetting(Request $request)
+    {
+        $allowedKeys = [
+            'maintenance_mode',
+            'allow_guest_downloads',
+            'require_campaign_approval',
+            'enable_sms_verification',
+            'ai_assistant_enabled',
+            'enable_ai_bg_removal',
+            'hero_slider_enabled',
+            'google_login_enabled',
+        ];
+
+        $validated = $request->validate([
+            'key' => 'required|string|in:'.implode(',', $allowedKeys),
+            'value' => 'nullable|boolean',
+        ]);
+
+        $key = $validated['key'];
+        $current = (bool) PlatformSetting::get($key, false);
+        $next = array_key_exists('value', $validated) && $validated['value'] !== null
+            ? (bool) $validated['value']
+            : ! $current;
+
+        PlatformSetting::set($key, $next, 'boolean');
+
+        $statusLabel = $next ? 'চালু (ON)' : 'বন্ধ (OFF)';
+
+        return back()->with('success', "সেটিং আপডেট হয়েছে: {$key} → {$statusLabel}");
+    }
+
+    /**
+     * Quick update for site-wide top announcement bar from Overview
+     */
+    public function updateAnnouncement(Request $request)
+    {
+        $validated = $request->validate([
+            'announcement_enabled' => 'required|boolean',
+            'announcement_text' => 'nullable|string|max:500',
+        ]);
+
+        PlatformSetting::set('announcement_enabled', (bool) $validated['announcement_enabled'], 'boolean');
+        PlatformSetting::set('announcement_text', (string) ($validated['announcement_text'] ?? ''), 'string');
+
+        return back()->with('success', 'অ্যানাউন্সমেন্ট ব্যানার সফলভাবে আপডেট হয়েছে!');
+    }
+
+    /**
+     * One-click system cache clearing from Admin Console
+     */
+    public function clearSystemCache()
+    {
+        try {
+            PlatformSetting::clearCache();
+            Cache::flush();
+            Artisan::call('view:clear');
+            Artisan::call('route:clear');
+            Artisan::call('config:clear');
+        } catch (\Throwable $e) {
+            return back()->with('error', 'ক্যাশ ক্লিয়ার করতে সমস্যা হয়েছে: '.$e->getMessage());
+        }
+
+        return back()->with('success', 'সব সিস্টেম ও ভিউ ক্যাশ সফলভাবে ক্লিয়ার করা হয়েছে!');
     }
 
     /**

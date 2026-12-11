@@ -180,4 +180,41 @@ class AdminTest extends TestCase
         $this->actingAs($superAdmin)->delete('/admin/users/' . $regularAdmin->id);
         $this->assertDatabaseMissing('users', ['id' => $regularAdmin->id]);
     }
+
+    public function test_admin_can_use_quick_toggle_announcement_and_clear_cache(): void
+    {
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+
+        // 1-click quick toggle
+        $this->actingAs($superAdmin)
+            ->post('/admin/quick-toggle', [
+                'key' => 'maintenance_mode',
+                'value' => true,
+            ])
+            ->assertSessionHas('success');
+        $this->assertTrue((bool) PlatformSetting::get('maintenance_mode'));
+
+        // Reject non-whitelisted key
+        $this->actingAs($superAdmin)
+            ->post('/admin/quick-toggle', [
+                'key' => 'arbitrary_key',
+                'value' => true,
+            ])
+            ->assertSessionHasErrors('key');
+
+        // Quick announcement update
+        $this->actingAs($superAdmin)
+            ->post('/admin/announcement', [
+                'announcement_enabled' => true,
+                'announcement_text' => 'Eid Mubarak frames are live!',
+            ])
+            ->assertSessionHas('success');
+        $this->assertTrue((bool) PlatformSetting::get('announcement_enabled'));
+        $this->assertEquals('Eid Mubarak frames are live!', PlatformSetting::get('announcement_text'));
+
+        // 1-click cache clear
+        $this->actingAs($superAdmin)
+            ->post('/admin/clear-cache')
+            ->assertSessionHas('success');
+    }
 }

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Head, router } from '@inertiajs/react';
+import React, { useEffect, useState } from 'react';
+import { Head, router, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { 
     Save, Check, Globe, Layout, Share2, 
@@ -99,9 +99,26 @@ export default function AdminSettings({
         bulksms_sender_id: settings.bulksms_sender_id || '',
     });
 
-    const [activeTab, setActiveTab] = useState<'branding' | 'hero' | 'contact' | 'features' | 'ai' | 'seo' | 'pages'>('branding');
+    type SettingsTab = 'branding' | 'hero' | 'contact' | 'features' | 'ai' | 'seo' | 'pages';
+    const validTabs: SettingsTab[] = ['branding', 'hero', 'contact', 'features', 'ai', 'seo', 'pages'];
+    const { url: currentUrl } = usePage();
+
+    const getTabFromUrl = (): SettingsTab => {
+        if (typeof window === 'undefined') {
+            return 'branding';
+        }
+        const param = new URLSearchParams(window.location.search).get('tab') as SettingsTab | null;
+        return param && validTabs.includes(param) ? param : 'branding';
+    };
+
+    const [activeTab, setActiveTab] = useState<SettingsTab>(getTabFromUrl);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
+
+    useEffect(() => {
+        const nextTab = getTabFromUrl();
+        setActiveTab(nextTab);
+    }, [currentUrl]);
 
     const handleChange = (key: string, value: any) => {
         setFormData(prev => ({ ...prev, [key]: value }));

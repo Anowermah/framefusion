@@ -277,6 +277,9 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
 
     Route::get('/settings', [AdminController::class, 'settings'])->name('admin.settings');
     Route::post('/settings', [AdminController::class, 'updateSettings'])->name('admin.settings.update');
+    Route::post('/quick-toggle', [AdminController::class, 'quickToggleSetting'])->name('admin.quick-toggle');
+    Route::post('/announcement', [AdminController::class, 'updateAnnouncement'])->name('admin.announcement');
+    Route::post('/clear-cache', [AdminController::class, 'clearSystemCache'])->name('admin.clear-cache');
 
     // Hero Event Slides Management (static /reorder MUST come before /{id})
     Route::post('/hero-slides', [AdminController::class, 'storeHeroSlide'])->name('admin.hero-slides.store');

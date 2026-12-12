@@ -146,6 +146,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const [showcaseSubmittedStatus, setShowcaseSubmittedStatus] = useState<string | null>(null);
     const [isUploadingShowcase, setIsUploadingShowcase] = useState(false);
     const uploadPromiseRef = useRef<Promise<any> | null>(null);
+    const lastUploadedSigRef = useRef<string>('');
 
     // AI Background Removal & Replacement States (WASM / Client-side AI)
     const [isRemovingBg, setIsRemovingBg] = useState(false);
@@ -1455,16 +1456,15 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                     localStorage.setItem(`recent_supporter_${campaign.id}`, JSON.stringify(instantSupporter));
                 } catch (e) {}
                 try {
-                    const existingStr = sessionStorage.getItem(`all_recent_supporters_${campaign.id}`) || '[]';
-                    const existingList = JSON.parse(existingStr);
-                    const updatedList = [instantSupporter, ...(Array.isArray(existingList) ? existingList : [])].slice(0, 10);
-                    sessionStorage.setItem(`all_recent_supporters_${campaign.id}`, JSON.stringify(updatedList));
+                    sessionStorage.setItem(`all_recent_supporters_${campaign.id}`, JSON.stringify([instantSupporter]));
                 } catch (e) {
                     console.warn('Supporter storage write error:', e);
                 }
 
-                // Upload framed photo to backend for Community Supporters Showcase (Standard fetch without keepalive limit)
-                if (shareToGallery) {
+                // Upload framed photo to backend for Community Supporters Showcase (skip duplicate re-uploads of the exact same output)
+                const uploadSignature = `${supporterName || ''}|${showcaseBase64.length}|${showcaseBase64.slice(0, 120)}|${showcaseBase64.slice(-120)}`;
+                if (shareToGallery && lastUploadedSigRef.current !== uploadSignature) {
+                    lastUploadedSigRef.current = uploadSignature;
                     setIsUploadingShowcase(true);
                     setShowcaseSubmittedStatus(null);
 

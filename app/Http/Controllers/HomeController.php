@@ -53,10 +53,11 @@ class HomeController extends Controller
             $heroSlides = collect([]);
         }
 
-        // Community Showcase Supporters for Homepage Live Feed
+        // Community Showcase Supporters for Homepage Live Feed (deduplicated per supporter per campaign)
         $communitySupporters = [];
         if (\Illuminate\Support\Facades\Schema::hasTable('campaign_supporters')) {
             try {
+                $seenKeys = [];
                 $communitySupporters = CampaignSupporter::where('status', 'published')
                     ->whereNotNull('photo_url')
                     ->where('photo_url', '!=', '')
@@ -64,9 +65,29 @@ class HomeController extends Controller
                     ->whereHas('campaign', function ($q) {
                         $q->where('status', 'published');
                     })
-                    ->latest()
-                    ->take(12)
+                    ->latest('updated_at')
+                    ->latest('id')
+                    ->take(48)
                     ->get()
+                    ->filter(function ($s) use (&$seenKeys) {
+                        if ($s->user_id) {
+                            $key = $s->campaign_id.':u:'.$s->user_id;
+                        } elseif (! empty($s->guest_ip)) {
+                            $nameKey = strtolower(trim((string) ($s->supporter_name ?: 'anonymous')));
+                            $key = $s->campaign_id.':ip:'.$s->guest_ip.':'.$nameKey;
+                        } else {
+                            return true;
+                        }
+
+                        if (isset($seenKeys[$key])) {
+                            return false;
+                        }
+                        $seenKeys[$key] = true;
+
+                        return true;
+                    })
+                    ->take(12)
+                    ->values()
                     ->map(function ($s) {
                         return [
                             'id' => $s->id,
@@ -75,7 +96,7 @@ class HomeController extends Controller
                             'likes_count' => (int) ($s->likes_count ?? 0),
                             'campaign_title' => $s->campaign ? ($s->campaign->title_bn ?: $s->campaign->title) : 'Campaign',
                             'campaign_slug' => $s->campaign ? $s->campaign->slug : '',
-                            'time_ago' => $s->created_at ? $s->created_at->diffForHumans() : 'Recently',
+                            'time_ago' => $s->updated_at ? $s->updated_at->diffForHumans() : ($s->created_at ? $s->created_at->diffForHumans() : 'Recently'),
                         ];
                     });
             } catch (\Throwable $e) {

@@ -13,6 +13,7 @@ class CampaignSupporter extends Model
     protected $fillable = [
         'campaign_id',
         'user_id',
+        'guest_ip',
         'supporter_name',
         'photo_url',
         'status',
@@ -70,6 +71,7 @@ class CampaignSupporter extends Model
                     $table->id();
                     $table->unsignedBigInteger('campaign_id')->index();
                     $table->unsignedBigInteger('user_id')->nullable()->index();
+                    $table->string('guest_ip', 45)->nullable()->index();
                     $table->string('supporter_name')->nullable();
                     $table->string('photo_url', 500)->nullable();
                     $table->string('status', 50)->default('published')->index();
@@ -81,6 +83,9 @@ class CampaignSupporter extends Model
                 });
             } else {
                 \Illuminate\Support\Facades\Schema::table('campaign_supporters', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    if (! \Illuminate\Support\Facades\Schema::hasColumn('campaign_supporters', 'guest_ip')) {
+                        $table->string('guest_ip', 45)->nullable();
+                    }
                     if (! \Illuminate\Support\Facades\Schema::hasColumn('campaign_supporters', 'supporter_name')) {
                         $table->string('supporter_name')->nullable();
                     }

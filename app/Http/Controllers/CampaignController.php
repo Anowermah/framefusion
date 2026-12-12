@@ -445,7 +445,7 @@ class CampaignController extends Controller
             CampaignSupporter::ensureTableExists();
 
             $campaign = Campaign::findOrFail($id);
-            $campaign->increment('supporters_count');
+            $guestIp = $request->ip();
 
             $supporterName = trim($request->input('supporter_name', ''));
             if (empty($supporterName)) {
@@ -462,6 +462,14 @@ class CampaignController extends Controller
 
             // Ensure campaign_supporters table and columns exist (web requests only)
             if (! app()->runningInConsole() && ! app()->environment('testing') && Schema::hasTable('campaign_supporters')) {
+                if (! Schema::hasColumn('campaign_supporters', 'guest_ip')) {
+                    try {
+                        Schema::table('campaign_supporters', function (Blueprint $table) {
+                            $table->string('guest_ip', 45)->nullable();
+                        });
+                    } catch (\Throwable $e) {
+                    }
+                }
                 if (! Schema::hasColumn('campaign_supporters', 'supporter_name')) {
                     try {
                         Schema::table('campaign_supporters', function (Blueprint $table) {
@@ -571,15 +579,82 @@ class CampaignController extends Controller
             }
 
             $supporter = null;
+            $isNewSupporter = true;
+
             if (Schema::hasTable('campaign_supporters')) {
-                $supporter = CampaignSupporter::create([
-                    'campaign_id' => $campaign->id,
-                    'user_id' => Auth::id(),
-                    'supporter_name' => $supporterName,
-                    'photo_url' => $photoUrl,
-                    'status' => $photoUrl ? $status : 'published',
-                    'likes_count' => 0,
-                ]);
+                $hasGuestIp = Schema::hasColumn('campaign_supporters', 'guest_ip');
+                $existingQuery = CampaignSupporter::where('campaign_id', $campaign->id);
+
+                if (Auth::check()) {
+                    $existingSupporter = $existingQuery->where('user_id', Auth::id())->latest('id')->first();
+                } elseif ($hasGuestIp && ! empty($guestIp)) {
+                    $existingSupporter = $existingQuery
+                        ->whereNull('user_id')
+                        ->where('guest_ip', $guestIp)
+                        ->where(function ($q) use ($supporterName) {
+                            if ($supporterName === 'Anonymous Supporter') {
+                                $q->where('supporter_name', 'Anonymous Supporter')
+                                    ->orWhereNull('supporter_name')
+                                    ->orWhere('supporter_name', '');
+                            } else {
+                                $q->where('supporter_name', $supporterName)
+                                    ->orWhere('updated_at', '>=', now()->subMinutes(5));
+                            }
+                        })
+                        ->latest('id')
+                        ->first();
+                } else {
+                    $existingSupporter = null;
+                }
+
+                if ($existingSupporter) {
+                    $isNewSupporter = false;
+
+                    // Remove superseded local supporter image when a new photo replaces it
+                    if (
+                        $photoUrl &&
+                        $existingSupporter->photo_url &&
+                        $existingSupporter->photo_url !== $photoUrl &&
+                        str_starts_with($existingSupporter->photo_url, '/storage/supporters/')
+                    ) {
+                        $oldFilename = basename($existingSupporter->photo_url);
+                        @unlink(public_path('storage/supporters/'.$oldFilename));
+                        @unlink(storage_path('app/public/supporters/'.$oldFilename));
+                    }
+
+                    $updatePayload = [
+                        'supporter_name' => $supporterName,
+                    ];
+                    if ($hasGuestIp && ! empty($guestIp)) {
+                        $updatePayload['guest_ip'] = $guestIp;
+                    }
+                    if ($photoUrl) {
+                        $updatePayload['photo_url'] = $photoUrl;
+                        $updatePayload['status'] = $status;
+                    }
+
+                    $existingSupporter->update($updatePayload);
+                    $existingSupporter->touch();
+                    $supporter = $existingSupporter->fresh();
+                } else {
+                    $createPayload = [
+                        'campaign_id' => $campaign->id,
+                        'user_id' => Auth::id(),
+                        'supporter_name' => $supporterName,
+                        'photo_url' => $photoUrl,
+                        'status' => $photoUrl ? $status : 'published',
+                        'likes_count' => 0,
+                    ];
+                    if ($hasGuestIp) {
+                        $createPayload['guest_ip'] = $guestIp;
+                    }
+
+                    $supporter = CampaignSupporter::create($createPayload);
+                }
+            }
+
+            if ($isNewSupporter) {
+                $campaign->increment('supporters_count');
             }
 
             if (Auth::check() && Schema::hasTable('generated_photos')) {

@@ -177,4 +177,38 @@ class SupportersShowcaseTest extends TestCase
             'id' => $supporter->id,
         ]);
     }
+
+    public function test_same_user_or_guest_generating_multiple_times_updates_existing_entry_without_duplicates(): void
+    {
+        $base64Png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+        // Authenticated user submits twice -> only 1 supporter row should exist
+        $this->actingAs($this->creator)
+            ->postJson("/campaigns/{$this->campaign->id}/generate", [
+                'supporter_name' => 'Creator One',
+                'share_to_showcase' => true,
+                'framed_photo_base64' => $base64Png,
+            ])
+            ->assertStatus(200);
+
+        $this->actingAs($this->creator)
+            ->postJson("/campaigns/{$this->campaign->id}/generate", [
+                'supporter_name' => 'Creator One Updated',
+                'share_to_showcase' => true,
+                'framed_photo_base64' => $base64Png,
+            ])
+            ->assertStatus(200);
+
+        $this->assertEquals(
+            1,
+            CampaignSupporter::where('campaign_id', $this->campaign->id)
+                ->where('user_id', $this->creator->id)
+                ->count()
+        );
+        $this->assertDatabaseHas('campaign_supporters', [
+            'campaign_id' => $this->campaign->id,
+            'user_id' => $this->creator->id,
+            'supporter_name' => 'Creator One Updated',
+        ]);
+    }
 }
